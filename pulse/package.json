@@ -1,0 +1,16 @@
+{
+  "name": "confkiosk-pulse",
+  "version": "0.1.0",
+  "description": "Anonymous post-event and per-session feedback for small conferences, on Google Sheets + Apps Script. Part of ConfKiosk.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "test": "node test/run-all.js",
+    "templates": "node scripts/make-templates.js",
+    "push": "clasp push",
+    "open": "clasp open"
+  },
+  "devDependencies": {
+    "@google/clasp": "^2.4.2"
+  }
+}

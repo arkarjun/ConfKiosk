@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --ink: #1d1d1b; --muted: #5f5e5a; --line: #dddbd4;
+    --accent: #1f6f5c; --accent-ink: #ffffff; --accent-soft: #e3f0ec; --error: #b3261e; --error-soft: #fbeae8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --card: #20201f; --ink: #ecebe7; --muted: #a9a8a2; --line: #3a3936;
+      --accent: #5cbfa3; --accent-ink: #0f1f1a; --accent-soft: #1f322c; --error: #f2b8b5; --error-soft: #3b1f1d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { margin-bottom: 20px; }
+  .event { color: var(--muted); font-size: 14px; letter-spacing: .02em; margin: 0 0 4px; }
+  h1 { font-size: 26px; line-height: 1.25; margin: 0 0 8px; }
+  .intro { color: var(--muted); margin: 0; white-space: pre-line; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin: 0 0 16px; }
+  h2 { font-size: 18px; margin: 0; }
+  .speaker { color: var(--muted); font-size: 14px; margin: 2px 0 0; }
+  .attend { display: flex; gap: 10px; align-items: center; margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); cursor: pointer; font-weight: 500; }
+  .attend input { width: 20px; height: 20px; accent-color: var(--accent); margin: 0; }
+  .qs { margin-top: 8px; }
+  .qs[hidden] { display: none; }
+  .q { border: 0; padding: 0; margin: 18px 0 0; min-width: 0; }
+  .q legend, .q > label.qtext { display: block; font-weight: 600; margin-bottom: 8px; padding: 0; }
+  .req { color: var(--error); margin-left: 2px; }
+  .q.bad legend, .q.bad > label.qtext { color: var(--error); }
+  .scale { display: flex; flex-wrap: wrap; gap: 6px; }
+  .scale label { position: relative; }
+  .scale input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .scale span { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-weight: 600; }
+  .scale input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .scale input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-top: 4px; max-width: 520px; }
+  .nps .scale span { min-width: 38px; padding: 0 6px; }
+  .choices label { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+  .choices input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); flex: none; }
+  input[type=text], textarea { width: 100%; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  textarea { min-height: 110px; resize: vertical; }
+  input[type=text]:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  .clear { background: none; border: 0; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; padding: 4px 0 0; cursor: pointer; }
+  .errors { background: var(--error-soft); color: var(--error); border-radius: 10px; padding: 12px 16px; margin: 0 0 16px; }
+  .errors ul { margin: 6px 0 0; padding-left: 20px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  button.primary { font: inherit; font-weight: 600; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 10px; padding: 12px 22px; cursor: pointer; white-space: nowrap; }
+  button.primary[disabled] { opacity: .6; cursor: default; }
+  .note { color: var(--muted); font-size: 14px; }
+  .link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+  .center { text-align: center; padding: 40px 20px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="event" id="eventName"></p>
+    <h1 id="title">Feedback</h1>
+    <p class="intro" id="intro"></p>
+  </header>
+  <div id="view"><div class="card center note">Loading…</div></div>
+</main>
+
+<script>
+(function () {
+  var data = null;
+  var view = document.getElementById('view');
+
+  function el(tag, attrs, children) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'text') n.textContent = attrs[k];
+      else if (k === 'class') n.className = attrs[k];
+      else if (k.indexOf('on') === 0) n.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] === true) n.setAttribute(k, '');
+      else if (attrs[k] !== false && attrs[k] !== null && attrs[k] !== undefined) n.setAttribute(k, attrs[k]);
+    });
+    (children || []).forEach(function (c) { if (c) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+
+  // The duplicate check: a courtesy, not a guarantee. If storage is blocked it is skipped.
+  function alreadySent() { try { return window.localStorage.getItem(data.formKey) === '1'; } catch (e) { return false; } }
+  function markSent() { try { window.localStorage.setItem(data.formKey, '1'); } catch (e) {} }
+
+  function show(node) { view.innerHTML = ''; view.appendChild(node); window.scrollTo(0, 0); }
+
+  function message(text, extra) {
+    return el('div', { class: 'card center' }, [el('p', { text: text, style: 'margin:0 0 8px;font-size:18px' })].concat(extra || []));
+  }
+
+  function load() {
+    google.script.run
+      .withSuccessHandler(function (d) {
+        data = d;
+        document.getElementById('eventName').textContent = d.config.EventName || '';
+        document.getElementById('title').textContent = d.config.FormTitle || 'Feedback';
+        document.getElementById('intro').textContent = d.config.FormIntro || '';
+        document.title = d.config.FormTitle || 'Feedback';
+        if (!d.open) return show(message('This form is closed and is no longer accepting responses.', [el('p', { class: 'note', text: 'Thank you for your interest.' })]));
+        if (alreadySent()) {
+          return show(message('You have already sent feedback from this browser. Thank you!', [
+            el('button', { class: 'link', text: 'Submit another response', onclick: renderForm })
+          ]));
+        }
+        renderForm();
+      })
+      .withFailureHandler(function (err) { show(message('Sorry, the form could not be loaded.', [el('p', { class: 'note', text: err && err.message ? err.message : String(err) })])); })
+      .formLoad();
+  }
+
+  function scaleQuestion(q, min, max, lowLabel, highLabel) {
+    var name = 'q_' + q.id;
+    var opts = [];
+    for (var i = min; i <= max; i++) {
+      opts.push(el('label', null, [el('input', { type: 'radio', name: name, value: String(i), 'aria-label': String(i) }), el('span', { text: String(i) })]));
+    }
+    return [el('div', { class: 'scale', role: 'radiogroup' }, opts), el('div', { class: 'ends' }, [el('span', { text: lowLabel }), el('span', { text: highLabel })])];
+  }
+
+  function questionNode(q) {
+    var req = q.required ? el('span', { class: 'req', 'aria-hidden': 'true', text: '*' }) : null;
+    var fieldId = 'f_' + q.id;
+    var body;
+    if (q.type === 'short' || q.type === 'long') {
+      var input = q.type === 'short'
+        ? el('input', { type: 'text', id: fieldId, name: 'q_' + q.id, maxlength: '300', autocomplete: 'off' })
+        : el('textarea', { id: fieldId, name: 'q_' + q.id, maxlength: '5000' });
+      return el('div', { class: 'q', 'data-qid': q.id }, [el('label', { class: 'qtext', for: fieldId }, [q.text, req]), input]);
+    }
+    if (q.type === 'rating5') body = scaleQuestion(q, 1, 5, 'Poor', 'Excellent');
+    else if (q.type === 'nps') body = scaleQuestion(q, 0, 10, 'Not likely', 'Very likely');
+    else {
+      var kind = q.type === 'multi' ? 'checkbox' : 'radio';
+      body = [el('div', { class: 'choices' }, q.options.map(function (o) {
+        return el('label', null, [el('input', { type: kind, name: 'q_' + q.id, value: o }), el('span', { text: o })]);
+      }))];
+    }
+    if (q.type !== 'multi') {
+      body.push(el('button', { type: 'button', class: 'clear', text: 'Clear', onclick: function (e) {
+        var fs = e.target.closest('fieldset');
+        fs.querySelectorAll('input').forEach(function (i) { i.checked = false; });
+      } }));
+    }
+    return el('fieldset', { class: 'q' + (q.type === 'nps' ? ' nps' : ''), 'data-qid': q.id }, [el('legend', null, [q.text, req])].concat(body));
+  }
+
+  function renderForm() {
+    var form = el('form', { novalidate: true, onsubmit: submit });
+    form.appendChild(el('div', { id: 'errors', class: 'errors', hidden: true }));
+    data.sections.forEach(function (s) {
+      var qs = el('div', { class: 'qs' }, s.questions.map(questionNode));
+      var head = [el('h2', { text: s.title })];
+      if (s.speaker) head.push(el('p', { class: 'speaker', text: s.speaker }));
+      if (s.type === 'Session') {
+        qs.hidden = true;
+        var box = el('input', { type: 'checkbox', 'data-section': s.title, onchange: function (e) { qs.hidden = !e.target.checked; } });
+        head.push(el('label', { class: 'attend' }, [box, el('span', { text: 'I attended this session' })]));
+      }
+      form.appendChild(el('section', { class: 'card', 'data-type': s.type }, head.concat([qs])));
+    });
+    form.appendChild(el('div', { class: 'actions' }, [
+      el('button', { type: 'submit', class: 'primary', id: 'send', text: 'Send feedback' }),
+      el('span', { class: 'note', text: 'Anonymous. Fields marked * are required.' })
+    ]));
+    show(form);
+  }
+
+  function readAnswer(root, q) {
+    var inputs = root.querySelectorAll('[name="q_' + q.id + '"]');
+    if (q.type === 'short' || q.type === 'long') return inputs[0].value.trim();
+    var picked = [];
+    inputs.forEach(function (i) { if (i.checked) picked.push(i.value); });
+    if (q.type === 'multi') return picked;
+    return picked.length ? picked[0] : '';
+  }
+
+  function collect(form) {
+    var answers = {}, attended = [], problems = [];
+    form.querySelectorAll('.q.bad').forEach(function (n) { n.classList.remove('bad'); });
+    data.sections.forEach(function (s) {
+      if (s.type === 'Session') {
+        var box = form.querySelector('input[data-section="' + CSS.escape(s.title) + '"]');
+        if (!box || !box.checked) return;
+        attended.push(s.title);
+      }
+      s.questions.forEach(function (q) {
+        var v = readAnswer(form, q);
+        var empty = v === '' || (Array.isArray(v) && v.length === 0);
+        if (!empty) answers[q.id] = v;
+        if (empty && q.required) {
+          problems.push('"' + q.text + '" needs an answer.');
+          form.querySelector('[data-qid="' + q.id + '"]').classList.add('bad');
+        }
+      });
+    });
+    if (!problems.length && Object.keys(answers).length === 0) problems.push('Please answer at least one question before sending.');
+    return { payload: { answers: answers, attended: attended }, problems: problems };
+  }
+
+  function showErrors(list) {
+    var box = document.getElementById('errors');
+    box.innerHTML = '';
+    if (!list.length) { box.hidden = true; return; }
+    box.appendChild(el('strong', { text: 'Please check your answers:' }));
+    box.appendChild(el('ul', null, list.map(function (t) { return el('li', { text: t }); })));
+    box.hidden = false;
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function submit(e) {
+    e.preventDefault();
+    var form = e.target;
+    var c = collect(form);
+    if (c.problems.length) return showErrors(c.problems);
+    showErrors([]);
+    var btn = document.getElementById('send');
+    btn.disabled = true; btn.textContent = 'Sending…';
+    google.script.run
+      .withSuccessHandler(function (r) {
+        if (r && r.ok) {
+          markSent();
+          return show(message(r.message || 'Thank you!'));
+        }
+        btn.disabled = false; btn.textContent = 'Send feedback';
+        if (r && r.closed) return show(message('This form has just closed and is no longer accepting responses.'));
+        showErrors((r && r.errors) || ['Something went wrong. Please try again.']);
+      })
+      .withFailureHandler(function (err) {
+        btn.disabled = false; btn.textContent = 'Send feedback';
+        showErrors(['Your feedback could not be sent: ' + (err && err.message ? err.message : String(err)) + ' Please try again.']);
+      })
+      .formSubmit(c.payload);
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

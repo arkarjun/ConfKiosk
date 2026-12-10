@@ -1,0 +1,15 @@
+QuestionId,Section,SectionType,Speaker,SpeakerEmail,Type,Text,Options,Required,Order,Active
+ev_overall,About the event,General,,,rating5,"Overall, how would you rate the event?",,TRUE,10,TRUE
+ev_recommend,About the event,General,,,nps,How likely are you to recommend this event to a friend or colleague?,,FALSE,20,TRUE
+ev_liked,About the event,General,,,long,What did you like most?,,FALSE,30,TRUE
+ev_improve,About the event,General,,,long,What should we do differently next time?,,FALSE,40,TRUE
+ev_heard,About the event,General,,,single,How did you hear about the event?,Friend or colleague | Social media | Mailing list | Other,FALSE,50,TRUE
+ev_venue,Venue and logistics,General,,,rating5,How was the venue?,,FALSE,60,TRUE
+ev_food,Venue and logistics,General,,,rating5,How was the food?,,FALSE,70,TRUE
+s1_rating,Keynote: Example talk title,Session,Speaker name,,rating5,How would you rate this session?,,TRUE,100,TRUE
+s1_comment,Keynote: Example talk title,Session,Speaker name,,long,Anything you would like to tell the speaker?,,FALSE,110,TRUE
+s2_rating,Workshop: Example workshop,Session,Facilitator name,,rating5,How would you rate this workshop?,,TRUE,200,TRUE
+s2_use,Workshop: Example workshop,Session,Facilitator name,,single,Will you use what you learned?,Yes | Maybe | No,FALSE,210,TRUE
+s2_comment,Workshop: Example workshop,Session,Facilitator name,,long,What would have made it more useful?,,FALSE,220,TRUE
+ev_topics,Before you go,General,,,multi,Which topics would you like to see next time?,Hands-on workshops | Case studies | Panel discussions | Lightning talks,FALSE,900,TRUE
+ev_other,Before you go,General,,,long,Anything else you would like to tell us?,,FALSE,910,TRUE
