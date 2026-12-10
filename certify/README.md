@@ -12,8 +12,14 @@ participant data - everything lives in your own Google account.
   ever generated or stored on the server** - not even temporarily.
 - **Fields are data-driven.** Add a column to your Participants sheet
   (`TeamName`, `HoursCompleted`, `CertificateNumber`, whatever your
-  certificate needs) and it shows up in the positioning UI automatically.
-  No code changes, ever, for a new field.
+  certificate needs). The Admin panel shows your sheet's headers and lets
+  you tick which ones go on the certificate - and every column is also
+  usable as a `{{Placeholder}}` in the emails. No code changes, ever, for
+  a new field.
+- **Visual designer.** Style each field (font dropdown, size, colour with
+  a live swatch, alignment) on the left, and drag it into place on a live
+  sample on the right. The sample shows the column header in your chosen
+  style.
 
 ## Which deployment mode do I want?
 
@@ -47,7 +53,17 @@ templates/      starter CSVs for each Sheet tab, ready to import
 docs/           setup guides + architecture notes
 test/           dependency-free Node tests for the pure logic
 scripts/        build.js - assembles a deployable project per shell
+appsscript.json the Apps Script manifest (runtime + web-app access); copied
+                into every build, or pasted into the editor by hand
 ```
+
+Apps Script itself has no folders: the `src/` split exists only so the
+shared code is written once. `npm run build:bound` / `build:standalone`
+flatten the right pieces into `build/<mode>/`, and that flat folder is
+what gets pushed. `setupAddMeAsAdmin` exists in both shells - in
+[`src/bound/Bound.gs`](src/bound/Bound.gs) and
+[`src/standalone/Standalone.gs`](src/standalone/Standalone.gs) - and you
+run the one from the mode you deployed.
 
 ## Quickstart (Bound mode)
 
@@ -78,8 +94,10 @@ path.
   even if that tab is empty, so you can never lock yourself out).
 - All participant data - names, emails, generated certificates - stays
   inside your own Google account. Nothing is sent to any third party.
-  The only external network call the pages make is loading the jsPDF
-  library from a CDN, used purely client-side to build the PDF download.
+  The only external network calls the pages make are loading the jsPDF
+  library from a CDN (used purely client-side to build the PDF download)
+  and the three web fonts from Google Fonts. No participant data is sent
+  to either.
 
 ## Contributing
 

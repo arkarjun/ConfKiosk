@@ -74,6 +74,19 @@ function adminGetAvailableFields(eventId) {
   return getAvailableFields_(sheet);
 }
 
+function adminGetSheetHeaders(eventId) {
+  var ctx = resolveEventContext_(eventId);
+  requireAdmin_(ctx.adminsSs);
+  var sheet = getSheetOrThrow_(ctx.ss, SHEET_PARTICIPANTS);
+  return getSheetHeaders_(sheet);
+}
+
+function adminUpdateSendFlags(eventId, rowIndexes, value) {
+  var ctx = resolveEventContext_(eventId);
+  requireAdmin_(ctx.adminsSs);
+  return updateSendFlags_(ctx, rowIndexes, value);
+}
+
 function adminUploadTemplateImage(eventId, base64Data, filename, mimeType) {
   var ctx = resolveEventContext_(eventId);
   requireAdmin_(ctx.adminsSs);

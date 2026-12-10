@@ -67,13 +67,16 @@ the logic to maintain.
    `participantValidateAndGetCertData(eventId, email, code)` via
    `google.script.run`.
 4. The server looks up the row, reads `Config.FieldPositions` (set by the
-   admin), reads the certificate background image from Drive, and
+   admin; the admin also records which columns were chosen in
+   `Config.SelectedFields`), reads the certificate background image from Drive, and
    returns: the image as a base64 data URL, the image's pixel dimensions,
    and a list of `{x, y, fontSize, color, fontFamily, align, text}`
    entries - one per positioned field, with `text` already filled in
    from that participant's row.
 5. The browser draws the image onto a `<canvas>`, then `fillText`s each
-   field at its position. **This is the entire "generation" step** -
+   field at its position (after waiting for the field's web font to
+   load - Chilanka, Inter or Merriweather from Google Fonts - so the
+   canvas never silently falls back to a default font). **This is the entire "generation" step** -
    there is no server-side rendering, no temporary file, nothing written
    to Drive for the certificate itself.
 6. "Download as PNG" reads the canvas via `toDataURL()`. "Download as
@@ -95,8 +98,12 @@ never tainted and downloads always work.
 ## Extending this
 
 - **New field types**: nothing to do - see `src/core/Fields.gs`. Any
-  Participants column that isn't in `SYSTEM_COLUMNS_` is automatically a
-  field.
+  Participants column that isn't in `SYSTEM_COLUMNS_` is offered in the
+  Admin panel's field picker, and every column is a `{{Placeholder}}` in
+  emails (`src/core/Email.gs`).
+- **More fonts**: add the family to the `FONTS` list in
+  `src/ui/AdminPanel.html` and to the Google Fonts `<link>` in both
+  `AdminPanel.html` and `ParticipantPortal.html`.
 - **A different data store** (e.g. Airtable instead of Sheets): replace
   `SheetStore.gs`, `Config.gs`, and the Sheet-specific bits of
   `Participants.gs`/`Auth.gs` with equivalents that talk to your store,

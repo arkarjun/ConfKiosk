@@ -4,6 +4,10 @@
   <base target="_top">
   <meta charset="utf-8">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- Fonts offered in the Admin panel's design dropdown. Keep this list in sync with AdminPanel.html. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chilanka&family=Inter:wght@400&family=Merriweather:wght@400&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg: #f6f7f9;
@@ -171,18 +175,35 @@
       var ctx = canvas.getContext('2d');
       var img = new Image();
       img.onload = function () {
-        ctx.drawImage(img, 0, 0, res.imageWidth, res.imageHeight);
-        (res.fields || []).forEach(function (f) {
-          ctx.font = f.fontSize + 'px ' + (f.fontFamily || 'Arial');
-          ctx.fillStyle = f.color || '#000000';
-          ctx.textAlign = f.align || 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(f.text || '', f.x, f.y);
+        // Web fonts must be loaded before they can be drawn on a canvas,
+        // otherwise the text silently falls back to a default font.
+        var fields = res.fields || [];
+        var loads = fields.map(function (f) {
+          return document.fonts && document.fonts.load
+            ? document.fonts.load(fontShorthand(f), f.text || '').catch(function () {})
+            : Promise.resolve();
         });
-        document.getElementById('formArea').classList.add('hidden');
-        document.getElementById('resultArea').style.display = 'block';
+        Promise.all(loads).then(function () {
+          ctx.drawImage(img, 0, 0, res.imageWidth, res.imageHeight);
+          fields.forEach(function (f) {
+            ctx.font = fontShorthand(f);
+            ctx.fillStyle = f.color || '#000000';
+            ctx.textAlign = f.align || 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(f.text || '', f.x, f.y);
+          });
+          document.getElementById('formArea').classList.add('hidden');
+          document.getElementById('resultArea').style.display = 'block';
+        });
       };
       img.src = res.imageDataUrl;
+    }
+
+    // CSS font shorthand for a field, quoting the family name and adding
+    // a generic fallback (so "Playfair Display"-style names are safe).
+    function fontShorthand(f) {
+      var fam = (f.fontFamily || 'Arial').replace(/["']/g, '');
+      return (f.fontSize || 32) + 'px "' + fam + '", sans-serif';
     }
 
     function downloadPng() {

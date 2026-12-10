@@ -44,6 +44,25 @@ function updateSendFlag_(ctx, rowIndex, value) {
   return true;
 }
 
+/** Set the SendEmail flag for many rows in one write (used by the Admin
+ *  panel's Select all / Clear all). rowIndexes are 1-based sheet rows. */
+function updateSendFlags_(ctx, rowIndexes, value) {
+  var sheet = getSheetOrThrow_(ctx.ss, SHEET_PARTICIPANTS);
+  var map = getHeaderMap_(sheet);
+  if (map['SendEmail'] === undefined) throw new Error('SendEmail column missing.');
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 2) return 0;
+  var range = sheet.getRange(2, map['SendEmail'] + 1, lastRow - 1, 1);
+  var col = range.getValues();
+  var changed = 0;
+  (rowIndexes || []).forEach(function (r) {
+    var i = r - 2;
+    if (i >= 0 && i < col.length) { col[i][0] = !!value; changed++; }
+  });
+  range.setValues(col);
+  return changed;
+}
+
 function generateCodesForAll_(ctx) {
   var sheet = getSheetOrThrow_(ctx.ss, SHEET_PARTICIPANTS);
   var map = requireParticipantHeaders_(sheet);

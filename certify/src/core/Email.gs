@@ -2,10 +2,27 @@
  * Email.gs — subject/body templating + batch sending.
  */
 
+/** Replace {{Placeholder}} tokens. A placeholder is any text between the
+ *  braces - including spaces, so a column called "Team Name" works as
+ *  {{Team Name}}. Matching is exact first, then case-insensitive. Unknown
+ *  placeholders are left as-is so a typo is easy to spot in a test send. */
 function fillTemplate_(tpl, ctx) {
-  return tpl.replace(/{{\s*(\w+)\s*}}/g, function (m, key) {
-    return ctx.hasOwnProperty(key) ? ctx[key] : m;
+  var lower = {};
+  Object.keys(ctx).forEach(function (k) { lower[k.toLowerCase()] = ctx[k]; });
+  return tpl.replace(/{{\s*([^{}]+?)\s*}}/g, function (m, key) {
+    if (Object.prototype.hasOwnProperty.call(ctx, key)) return ctx[key];
+    var lk = key.toLowerCase();
+    return Object.prototype.hasOwnProperty.call(lower, lk) ? lower[lk] : m;
   });
+}
+
+/** Cell value -> text for email placeholders (dates become "12 November 2026"). */
+function cellToText_(v) {
+  if (v === null || v === undefined) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    return Utilities.formatDate(v, Session.getScriptTimeZone(), 'd MMMM yyyy');
+  }
+  return v.toString();
 }
 
 function sendCertificateEmails_(ctx, portalBaseUrl) {
@@ -45,16 +62,14 @@ function sendCertificateEmails_(ctx, portalBaseUrl) {
       'email=' + encodeURIComponent(email) + '&code=' + encodeURIComponent(code);
     if (ctx.eventId) link += '&event=' + encodeURIComponent(ctx.eventId);
 
-    var mctx = {
-      Name: data[i][map['Name']] || '',
-      EventName: map['EventName'] !== undefined ? (data[i][map['EventName']] || '') : '',
-      EventDate: map['EventDate'] !== undefined ? (data[i][map['EventDate']] || '') : '',
-      Designation: map['Designation'] !== undefined ? (data[i][map['Designation']] || '') : '',
-      Affiliation: map['Affiliation'] !== undefined ? (data[i][map['Affiliation']] || '') : '',
-      Role: map['Role'] !== undefined ? (data[i][map['Role']] || '') : '',
-      Code: code,
-      PortalLink: link
-    };
+    // Every column in the Participants tab is available as a {{Header}}
+    // placeholder - nothing is hardcoded. PortalLink is added on top.
+    var mctx = {};
+    Object.keys(map).forEach(function (header) {
+      mctx[header] = cellToText_(data[i][map[header]]);
+    });
+    if (!mctx.EventName && config.DefaultEventName) mctx.EventName = config.DefaultEventName;
+    mctx.PortalLink = link;
 
     var subject = fillTemplate_(subjectTpl, mctx);
     var body = fillTemplate_(bodyTpl, mctx);

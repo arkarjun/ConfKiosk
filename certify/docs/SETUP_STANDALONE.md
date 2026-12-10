@@ -44,6 +44,12 @@ clasp create --type standalone --title "Certificate Generator (Registry)"
 clasp push
 ```
 
+`npm run build:standalone` collects the shared code (`src/core/`), the
+standalone shell [`src/standalone/Standalone.gs`](../src/standalone/Standalone.gs),
+the two pages (`src/ui/`) and the manifest
+[`appsscript.json`](../appsscript.json) into `build/standalone/`, which
+`clasp push` uploads.
+
 Unlike the bound version, do **not** pass `--parentId` - a standalone
 script isn't attached to any Sheet.
 
@@ -52,12 +58,22 @@ script isn't attached to any Sheet.
 Open the project (`clasp open`, or from script.google.com). From the
 function dropdown:
 
-1. Select `setupSetRegistrySheetId`, then in the editor's "Run" dialog
-   pass your registry hub Sheet's file ID as the argument, and run it.
-   (First run will prompt for authorization - Review permissions → your
-   account → Advanced → "Go to `<project>` (unsafe)" → Allow.)
-2. Select `setupAddMeAsAdmin` and run it. Check the hub's `Admins` tab -
-   your email should now be there.
+1. Tell the script where the registry is. The Apps Script editor cannot
+   pass an argument to a function, so set it as a Script Property:
+   **Project Settings** (gear icon) → **Script Properties** → **Add
+   script property** → name `REGISTRY_SHEET_ID`, value = your registry
+   hub Sheet's file ID (the long ID in its URL) → **Save**.
+2. Run `setupAddMeAsAdmin` once. It lives in
+   [`src/standalone/Standalone.gs`](../src/standalone/Standalone.gs) (the
+   file named `Standalone` in the editor): open that file, pick
+   `setupAddMeAsAdmin` in the function dropdown, then **Run** (▶). The
+   first run asks for authorization - Review permissions → your account
+   → Advanced → "Go to `<project>` (unsafe)" → Allow. Check the hub's
+   `Admins` tab - your email should now be there.
+
+(Standalone's `setupAddMeAsAdmin` writes to the *registry hub's* `Admins`
+tab; the bound version of the same function, in `src/bound/Bound.gs`,
+writes to the event Sheet's own `Admins` tab.)
 
 ## 5. Deploy #1 — Participant Portal (no sign-in)
 
@@ -77,8 +93,8 @@ URL. This is your **Admin Panel URL**. Admin links look like:
 ## 7. Configure and run each event
 
 Open `<Admin Panel URL>?event=<EventId>` for the event you're working on.
-Everything from here is identical to the bound guide's step 7: upload the
-design, position fields, set the `ParticipantPortalUrl` in that event's
+Everything from here is identical to the bound guide's step 7 (choose the
+fields, upload the design, position them, select recipients): set the `ParticipantPortalUrl` in that event's
 own Config (it needs the **event-aware** portal URL, i.e. include
 `?event=<EventId>` when you paste it in, so emailed links carry the right
 event id), generate codes, send emails.

@@ -23,6 +23,16 @@ function getConfig_(ss) {
   } else {
     config.FieldPositions = [];
   }
+  // SelectedFields: which Participants columns the admin chose to put on
+  // the certificate. null = never chosen (the Admin panel then defaults
+  // to every non-reserved column, or to the fields that already have
+  // saved positions).
+  if (config.SelectedFields) {
+    try { config.SelectedFields = JSON.parse(config.SelectedFields); }
+    catch (err) { config.SelectedFields = null; }
+  } else {
+    config.SelectedFields = null;
+  }
   return config;
 }
 
@@ -35,7 +45,7 @@ function setConfig_(ss, configObj) {
   }
   Object.keys(configObj).forEach(function (key) {
     var val = configObj[key];
-    if (key === 'FieldPositions' && typeof val !== 'string') {
+    if ((key === 'FieldPositions' || key === 'SelectedFields') && typeof val !== 'string') {
       val = JSON.stringify(val);
     }
     if (rowByKey[key]) {

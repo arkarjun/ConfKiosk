@@ -48,6 +48,11 @@ clasp create --type sheets --title "Certificate Generator" --parentId <YOUR_SHEE
 clasp push
 ```
 
+`npm run build:bound` collects everything into `build/bound/` - the shared
+code from `src/core/`, the bound shell `src/bound/Bound.gs`, the two pages
+from `src/ui/`, and the manifest [`appsscript.json`](../appsscript.json) -
+and `clasp push` uploads that folder.
+
 The `--parentId` is the long ID in your Sheet's URL
 (`docs.google.com/spreadsheets/d/<THIS_PART>/edit`) - passing it attaches
 the new script to that Sheet directly, equivalent to opening Extensions →
@@ -56,20 +61,36 @@ Apps Script from inside it.
 **Option B - fully manual, no terminal:**
 
 From the Sheet: **Extensions → Apps Script**. Delete the placeholder
-`Code.gs` content. Then, for every file in `src/core/` and in
-`src/bound/`, create a matching **Script** file (same name, without the
-`.gs` extension shown in the file picker) and paste its contents in. For
-`src/ui/AdminPanel.html` and `src/ui/ParticipantPortal.html`, create
-matching **HTML** files the same way. Finally open the project's manifest
-(gear icon → "Show appsscript.json manifest file in editor") and replace
-its contents with the repo's `appsscript.json`.
+`Code.gs` content. Then add these files (**+** next to "Files"):
+
+| Repo file | Add in the editor as | Name to type |
+|---|---|---|
+| every `.gs` in [`src/core/`](../src/core/) (9 files) | **Script** | e.g. `Web` (not `Web.gs`) |
+| [`src/bound/Bound.gs`](../src/bound/Bound.gs) | **Script** | `Bound` |
+| [`src/ui/AdminPanel.html`](../src/ui/AdminPanel.html) | **HTML** | `AdminPanel` |
+| [`src/ui/ParticipantPortal.html`](../src/ui/ParticipantPortal.html) | **HTML** | `ParticipantPortal` |
+| [`appsscript.json`](../appsscript.json) (repo root) | the manifest - see below | - |
+
+**Type the names exactly, without an extension** - the editor adds `.gs`
+or `.html` itself. If you type `AdminPanel.html` the file becomes
+`AdminPanel.html.html` and opening the web app fails with *"No HTML file
+named AdminPanel was found"*. The two HTML files must be named exactly
+`AdminPanel` and `ParticipantPortal` (case-sensitive).
+
+For the manifest: open the project settings (gear icon on the left) →
+tick **Show "appsscript.json" manifest file in editor**, go back to
+Editor, open `appsscript.json` and replace its contents with the repo's
+[`appsscript.json`](../appsscript.json). It sets the V8 runtime and the
+web-app access settings.
 
 Save the project (Ctrl/Cmd+S).
 
 ## 4. Authorize the script
 
-Run `setupAddMeAsAdmin` once from the Apps Script editor's function
-dropdown, then **Run** (▶). The first time, you'll see an authorization
+Run `setupAddMeAsAdmin` once. It lives in
+[`src/bound/Bound.gs`](../src/bound/Bound.gs) (the file named `Bound` in
+the editor): open that file, pick `setupAddMeAsAdmin` in the function
+dropdown at the top of the editor, then **Run** (▶). The first time, you'll see an authorization
 prompt - Review permissions → your account → Advanced → "Go to
 `<project>` (unsafe)" → Allow. (This warning is normal for any
 unpublished script, including your own.) Check the `Admins` tab - your
@@ -99,19 +120,32 @@ the same).
 
 Open the **Admin Panel URL**, sign in if asked.
 
-1. **Design & positions** - upload your certificate background image
-   (PNG/JPG). The field list shown here comes directly from your
-   Participants tab's columns. Drag each one into place, adjust font
-   size/color/font/alignment, then "Save design & positions".
-2. **Email & portal settings** - paste in the **Participant Portal URL**
+1. **Choose the fields** - the panel lists the column headers of your
+   Participants tab. Tick the ones that should be printed on the
+   certificate (columns the tool uses for itself, like `Email` and
+   `Code`, are greyed out). Added a column to the sheet? Press **Reload
+   headers**. Then **Save field selection**.
+2. **Certificate design & positions** - upload your background image
+   (PNG/JPG). The left side holds the controls for one field at a time
+   (pick it from the Fields list): font (a dropdown), size, colour
+   (pick a swatch or type a hex code - the swatch shows the colour) and
+   alignment. The right side is a live sample: each field appears as its
+   column header, styled as you set it. Drag it where it should print,
+   then **Save design & positions**.
+3. **Email & portal settings** - paste in the **Participant Portal URL**
    from step 5 (required - emailed links need it), and optionally set a
    sender name, reply-to address, default event name, and edit the
-   subject/body text.
-3. **Participants** - "Refresh from Sheet" to confirm your rows loaded,
-   then **Generate codes for all**, uncheck "Send?" for anyone you don't
-   want emailed, then **Send emails (checked rows)**. Already-sent rows
-   are skipped automatically on re-runs, so it's safe to run again after
-   adding new people.
+   subject/body text. Every column of your sheet can be used as a
+   `{{Placeholder}}` there (the panel lists them), e.g. `{{Team Name}}`.
+4. **Participants** - "Refresh from Sheet" to confirm your rows loaded,
+   then **Generate codes for all**. Use **Select all** / **Clear all** at
+   the top, or untick "Send?" for individual people, then **Send emails
+   (checked rows)**. Already-sent rows are skipped automatically on
+   re-runs, so it's safe to run again after adding new people.
+
+Fonts: the dropdown offers Chilanka (handwriting), Inter (sans-serif) and
+Merriweather (serif), loaded from Google Fonts in the admin panel and in
+the participant's browser.
 
 ## 8. Reusing this for a new event
 

@@ -26,6 +26,16 @@ function getAvailableFields_(participantsSheet) {
   return headers.filter(function (h) { return !isSystemColumn_(h); });
 }
 
+/** Every column header in the Participants tab, in sheet order, each
+ *  flagged `system: true` if it is a reserved bookkeeping column. Powers
+ *  the Admin panel's "which columns go on the certificate" picker. */
+function getSheetHeaders_(participantsSheet) {
+  var map = getHeaderMap_(participantsSheet);
+  return Object.keys(map)
+    .sort(function (a, b) { return map[a] - map[b]; })
+    .map(function (h) { return { name: h, system: isSystemColumn_(h) }; });
+}
+
 /** Lowercase-keyed lookup of one row's values, keyed by header text, for
  *  matching against FieldPositions entries (which store the exact header
  *  text as `field`, matched case-insensitively so casing changes in the

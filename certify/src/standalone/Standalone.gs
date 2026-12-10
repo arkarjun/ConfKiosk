@@ -48,9 +48,14 @@ function resolveEventContext_(eventId) {
   throw new Error('Unknown event: "' + eventId + '". Check the link, or ask the organizer to add it to the registry.');
 }
 
-/** Run once from the Apps Script editor, after creating your hub
- *  Registry Sheet, to point this script at it. Pass the Sheet's file ID
- *  (from its URL: docs.google.com/spreadsheets/d/<ID>/edit). */
+/** Points this script at your hub Registry Sheet by storing its file ID
+ *  (from its URL: docs.google.com/spreadsheets/d/<ID>/edit) in the
+ *  REGISTRY_SHEET_ID Script Property.
+ *
+ *  NOTE: the Apps Script editor's Run button cannot pass an argument, so
+ *  you normally do NOT run this by hand - set the property directly under
+ *  Project Settings > Script Properties (see docs/SETUP_STANDALONE.md).
+ *  This function exists for calling from your own code or the console. */
 function setupSetRegistrySheetId(registrySheetId) {
   if (!registrySheetId) throw new Error("Pass the Registry Sheet's file ID.");
   PropertiesService.getScriptProperties().setProperty('REGISTRY_SHEET_ID', registrySheetId);

@@ -3,6 +3,29 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+## [0.2.0] - 2026-12-10
+
+### Added
+- Admin panel step 1: shows the sheet's column headers and lets the admin
+  choose which ones appear on the certificate (`Config.SelectedFields`).
+- Two-column designer: style controls on the left, live sample on the
+  right showing each field's column header in the chosen style.
+- Font dropdown (Chilanka, Inter, Merriweather via Google Fonts) and a
+  colour swatch next to the hex code. Fonts are loaded before the
+  participant's canvas is drawn.
+- Select all / Clear all for the Send? column (one batched write).
+- Drag-to-position now uses pointer events (works with touch).
+
+### Changed
+- Email placeholders are no longer a fixed list: every column header is
+  available as `{{Header}}` (spaces and any letter case allowed).
+  `DefaultEventName` is now actually used when a row has no `EventName`.
+- Docs: appsscript.json linked, the file holding `setupAddMeAsAdmin`
+  named, HTML file naming spelled out, and the standalone registry step
+  fixed (the editor cannot pass arguments - use a Script Property).
+
 ## [0.1.0] - 2026-09-27
 
 Initial open-source restructure.
@@ -31,4 +54,3 @@ Initial open-source restructure.
 - No automated tests for the Apps Script–specific code paths (anything
   touching `SpreadsheetApp`/`DriveApp`/`MailApp`) - only the pure logic is
   covered.
-- Drag-to-position in the Admin panel is mouse-only; no touch support yet.

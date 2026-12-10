@@ -20,5 +20,14 @@ module.exports = function run() {
   const out3 = fillTemplate_('Hello {{ Name }}', { Name: 'Ravi' });
   assert.strictEqual(out3, 'Hello Ravi');
 
+  // Any column header works as a placeholder - including ones with spaces,
+  // and regardless of letter case.
+  const out4 = fillTemplate_('Team: {{Team Name}} / {{ hours completed }}', { 'Team Name': 'Mappers', 'Hours Completed': '12' });
+  assert.strictEqual(out4, 'Team: Mappers / 12');
+
+  // Exact-case match wins over a case-insensitive one
+  const out5 = fillTemplate_('{{name}}', { name: 'lower', Name: 'Upper' });
+  assert.strictEqual(out5, 'lower');
+
   console.log('  email-template.test.js: ok');
 };
