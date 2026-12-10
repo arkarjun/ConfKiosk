@@ -1,6 +1,6 @@
 {
   "name": "certificate-generator",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A generic, self-serve certificate tool built on Google Sheets + Apps Script. Deployers upload a design, positions are set visually, participants validate with email+code and render/download their own certificate client-side - nothing is generated or stored server-side.",
   "license": "MIT",
   "private": true,

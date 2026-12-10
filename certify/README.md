@@ -67,13 +67,80 @@ run the one from the mode you deployed.
 
 ## Quickstart (Bound mode)
 
+### Before you start (terminal route)
+
+You need **Node.js** (the current LTS from [nodejs.org](https://nodejs.org))
+and a Google account. Then, once:
+
+1. Turn on the Apps Script API for your account at
+   [script.google.com/home/usersettings](https://script.google.com/home/usersettings)
+   (switch "Google Apps Script API" **On**). Without this, `clasp create`
+   and `clasp push` fail with a permission error.
+2. Get the code (skip if you already have the folder):
+
+```
+git clone https://github.com/arkarjun/ConfKiosk.git
+```
+
+3. **Open a terminal inside the `certify` folder.** Every `npm` command
+   below must be run from there - run from anywhere else (your home
+   folder, say) it fails with `ENOENT ... package.json`.
+
+```
+cd ConfKiosk/certify
+```
+
+4. Install the dependencies, including `clasp` (Google's command-line
+   tool for Apps Script):
+
 ```
 npm install
-npm run build:bound          # assembles build/bound/ from src/core + src/bound + src/ui
+```
+
+> `clasp` is installed inside this project, not system-wide, so write
+> `npx clasp ...` (as the guides do) instead of bare `clasp ...`. If you
+> prefer the bare command, install it once with
+> `npm install -g @google/clasp`.
+
+Then, from inside the `certify` folder:
+
+Assemble the deployable project (`build/bound/`, made from `src/core` +
+`src/bound` + `src/ui` + `appsscript.json`):
+
+```
+npm run build:bound
+```
+
+Go into it:
+
+```
 cd build/bound
-clasp login                  # one-time, opens a browser for Google sign-in
-clasp create --type sheets --title "My Certificate Generator"
-clasp push
+```
+
+Sign in to Google (one time; opens a browser):
+
+```
+npx clasp login
+```
+
+Create the Apps Script project, attached to your Sheet (the ID is the long
+part of the Sheet's URL, `docs.google.com/spreadsheets/d/<THIS_PART>/edit`):
+
+```
+npx clasp create --type sheets --title "My Certificate Generator" --parentId <YOUR_SHEET_ID>
+```
+
+Upload the code:
+
+```
+npx clasp push
+```
+
+Later, to rebuild and re-upload after changing the code, run this from the
+`certify` folder:
+
+```
+npm run push:bound
 ```
 
 Then follow [docs/SETUP_BOUND.md](docs/SETUP_BOUND.md) from "Deploy #1"

@@ -35,27 +35,65 @@ Add a row to the registry hub's **Events** tab for it:
 
 ## 3. Create the standalone script
 
+First do the one-time "Before you start (terminal route)" steps in the
+[README](../README.md#before-you-start-terminal-route) (Node.js, enable the
+Apps Script API, clone, `cd certify`, `npm install`). Then, **from inside
+the `certify` folder**, run these one at a time.
+
+Assemble the deployable project:
+
 ```
-npm install
 npm run build:standalone
+```
+
+Go into it:
+
+```
 cd build/standalone
-clasp login                                       # first time only
-clasp create --type standalone --title "Certificate Generator (Registry)"
-clasp push
+```
+
+Sign in to Google (first time only; opens a browser):
+
+```
+npx clasp login
+```
+
+Create the standalone Apps Script project:
+
+```
+npx clasp create --type standalone --title "Certificate Generator (Registry)"
+```
+
+Upload the code:
+
+```
+npx clasp push
 ```
 
 `npm run build:standalone` collects the shared code (`src/core/`), the
 standalone shell [`src/standalone/Standalone.gs`](../src/standalone/Standalone.gs),
 the two pages (`src/ui/`) and the manifest
 [`appsscript.json`](../appsscript.json) into `build/standalone/`, which
-`clasp push` uploads.
+`npx clasp push` uploads. To update the script later, go back to the
+`certify` folder and run:
+
+```
+npm run push:standalone
+```
 
 Unlike the bound version, do **not** pass `--parentId` - a standalone
 script isn't attached to any Sheet.
 
 ## 4. Point it at your registry, and authorize
 
-Open the project (`clasp open`, or from script.google.com). From the
+Open the project from script.google.com, or from the `build/standalone`
+folder with:
+
+```
+npx clasp open
+```
+
+ From the
 function dropdown:
 
 1. Tell the script where the registry is. The Apps Script editor cannot

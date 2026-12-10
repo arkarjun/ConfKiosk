@@ -48,9 +48,14 @@ function copyDirFlat(srcDir, destDir, filterExt) {
   return copied;
 }
 
-// Clean slate for this target.
+// Clean slate for this target - but keep .clasp.json, the link created by
+// `clasp create`. Without this, every rebuild would delete it and the
+// next `clasp push` (or `npm run push:<mode>`) would fail.
+const claspLink = path.join(outDir, '.clasp.json');
+const savedClaspLink = fs.existsSync(claspLink) ? fs.readFileSync(claspLink) : null;
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
+if (savedClaspLink) fs.writeFileSync(claspLink, savedClaspLink);
 
 const copied = [];
 copied.push(...copyDirFlat(path.join(root, 'src', 'core'), outDir, ['.gs']));

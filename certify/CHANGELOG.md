@@ -5,6 +5,18 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-10
+
+### Fixed
+- `npm run build:*` no longer deletes `build/<mode>/.clasp.json`, so
+  `npm run push:bound` / `push:standalone` keep working after the first
+  `clasp create`.
+- Docs: setup commands now say to run from inside the `certify` folder
+  (running `npm` from elsewhere fails with `ENOENT ... package.json`),
+  use `npx clasp` (clasp is a project-local dependency), list the
+  prerequisites (Node.js, the Apps Script API switch, clone), and put
+  each command in its own code block.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

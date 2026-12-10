@@ -27,10 +27,28 @@ Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first. In short:
 
 ## Running things locally
 
+Run these from inside the `certify` folder, one at a time. Install the
+dependencies:
+
 ```
 npm install
-npm test              # runs test/run-all.js - fast, no Google account needed
+```
+
+Run the tests (`test/run-all.js` - fast, no Google account needed):
+
+```
+npm test
+```
+
+Build the bound project:
+
+```
 npm run build:bound
+```
+
+Build the standalone project:
+
+```
 npm run build:standalone
 ```
 

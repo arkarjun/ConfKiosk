@@ -39,19 +39,51 @@ these in.
 
 **Option A - with clasp (recommended):**
 
+First do the one-time "Before you start (terminal route)" steps in the
+[README](../README.md#before-you-start-terminal-route) (Node.js, enable the
+Apps Script API, clone, `cd certify`, `npm install`). Then, **from inside
+the `certify` folder**, run these one at a time.
+
+Assemble the deployable project:
+
 ```
-npm install
 npm run build:bound
+```
+
+Go into it:
+
+```
 cd build/bound
-clasp login                                    # first time only
-clasp create --type sheets --title "Certificate Generator" --parentId <YOUR_SHEET_ID>
-clasp push
+```
+
+Sign in to Google (first time only; opens a browser):
+
+```
+npx clasp login
+```
+
+Create the Apps Script project attached to your Sheet (replace
+`<YOUR_SHEET_ID>` with the ID from the Sheet's URL):
+
+```
+npx clasp create --type sheets --title "Certificate Generator" --parentId <YOUR_SHEET_ID>
+```
+
+Upload the code:
+
+```
+npx clasp push
 ```
 
 `npm run build:bound` collects everything into `build/bound/` - the shared
 code from `src/core/`, the bound shell `src/bound/Bound.gs`, the two pages
 from `src/ui/`, and the manifest [`appsscript.json`](../appsscript.json) -
-and `clasp push` uploads that folder.
+and `npx clasp push` uploads that folder. To update the script later,
+go back to the `certify` folder and run:
+
+```
+npm run push:bound
+```
 
 The `--parentId` is the long ID in your Sheet's URL
 (`docs.google.com/spreadsheets/d/<THIS_PART>/edit`) - passing it attaches
