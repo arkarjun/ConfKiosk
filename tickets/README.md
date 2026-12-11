@@ -48,12 +48,22 @@ speaker-coupon handoff between the two apps.
    Required (a checkbox), ValidationRule (`nonempty`, `email`,
    `digits:10`, `numeric`, `url`, or blank), Options (pipe-separated,
    for dropdown), Order (number).
-5. Back in the Apps Script editor: Deploy > New deployment > Web app.
-   Execute as **Me**, who has access **Anyone**. Copy the `/exec`
-   URL — that's your registration link. `?page=admin` on that same
-   URL is the admin page, and `?page=checkin` is the manual check-in
-   page (staff type in the attendee's 6-character code); both are
-   restricted to Admins-tab emails.
+5. Back in the Apps Script editor, create **two** deployments
+   (Deploy > New deployment, twice):
+   - **Public** — Execute as **Me**, who has access **Anyone**. This
+     `/exec` URL is your registration link — the only one to share
+     publicly.
+   - **Admin** — Execute as **Me**, who has access **Anyone with a
+     Google account**. This `/exec` URL plus `?page=admin` (admin
+     page) or `?page=checkin` (manual check-in, staff type in the
+     attendee's 6-character code) is for your organizing team —
+     still restricted to Admins-tab emails. Paste this URL into the
+     Config tab's `AdminDeploymentUrl` row.
+
+   Both deployments run the same code; only the access setting
+   differs. `?page=admin`/`?page=checkin` resolve on the public URL
+   too, but always deny — an anonymous deployment never has a real
+   signed-in visitor to check.
 
 Running `setupEverything` again later is safe — it checks for an
 existing Sheet ID first and does nothing if one is already set.
@@ -123,4 +133,8 @@ The design doc said the check-in page needs no login. Building it out,
 an ungated public check-in page would let anyone probe which codes are
 valid or mark attendees checked in, which works against the
 accountability goal. `?page=checkin` is now gated the same way as
-admin (Admins tab).
+admin (Admins tab) — and that gating only actually works when reached
+through the admin deployment described above, since that's the only
+deployment where Apps Script can resolve who's really signed in
+(`Session.getActiveUser()`; the public deployment never can, by
+design, which is what makes it deny by default there).

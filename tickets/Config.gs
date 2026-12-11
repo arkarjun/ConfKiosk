@@ -59,6 +59,21 @@ function isAdmin(email) {
   return false;
 }
 
+/**
+ * Resolves and verifies the actual signed-in caller against Admins, for
+ * any function that performs an admin/staff action. Throws if they
+ * aren't one. Always derives identity itself via Session.getActiveUser()
+ * rather than trusting an email passed in as a parameter — a client-
+ * supplied value can be changed in browser JS (devtools, an extension),
+ * so it can't be trusted for authorization or for the audit log's actor
+ * field. Returns the verified email so callers can use it for logging.
+ */
+function requireAdmin_() {
+  var email = Session.getActiveUser().getEmail();
+  if (!isAdmin(email)) throw new Error('Not authorised.');
+  return email;
+}
+
 function logEvent(actor, action, detail) {
   getTab_(TABS.LOG).appendRow([new Date(), actor, action, detail]);
 }

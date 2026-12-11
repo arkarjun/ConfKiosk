@@ -5,6 +5,8 @@
   <?!= includeFile('Styles'); ?>
 </head>
 <body>
+  <p class="hint" id="signedInAs"></p>
+
   <div class="section">
     <div class="stat-label">Confirmed registrations</div>
     <div class="stat" id="count">—</div>
@@ -50,6 +52,7 @@
 
   <script>
     var ADMIN_EMAIL = <?!= JSON.stringify(adminEmail) ?>;
+    document.getElementById('signedInAs').textContent = 'Signed in as ' + ADMIN_EMAIL;
 
     google.script.run.withSuccessHandler(function (data) {
       document.getElementById('count').textContent = data.confirmedCount;
@@ -67,7 +70,7 @@
           google.script.run
             .withSuccessHandler(function () { location.reload(); })
             .withFailureHandler(function (err) { alert(err.message); btn.disabled = false; })
-            .releaseRegistration(r.id, ADMIN_EMAIL);
+            .releaseRegistration(r.id);
         };
         actionCell.appendChild(btn);
         tr.appendChild(idCell); tr.appendChild(sinceCell); tr.appendChild(amountCell); tr.appendChild(actionCell);
@@ -109,7 +112,7 @@
             btn.disabled = false;
             couponResult.textContent = 'Something went wrong: ' + err.message;
           })
-          .generateSharedCoupon(code, discount, maxUses, ADMIN_EMAIL);
+          .generateSharedCoupon(code, discount, maxUses);
       } else {
         var prefix = document.getElementById('batchPrefix').value;
         var count = Number(document.getElementById('batchCount').value);
@@ -123,7 +126,7 @@
             btn.disabled = false;
             couponResult.textContent = 'Something went wrong: ' + err.message;
           })
-          .generateBatchCoupons(prefix, count, batchDiscount, ADMIN_EMAIL);
+          .generateBatchCoupons(prefix, count, batchDiscount);
       }
     });
   </script>

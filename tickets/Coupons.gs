@@ -61,8 +61,8 @@ function holdCoupon_(code) {
 }
 
 /** Admin action: releases one held-but-unpaid use, giving the slot back. */
-function releaseCoupon(code, adminEmail) {
-  if (!isAdmin(adminEmail)) throw new Error('Not authorised.');
+function releaseCoupon(code) {
+  var email = requireAdmin_();
   if (!code) return { ok: true };
   var lock = LockService.getScriptLock();
   lock.waitLock(15000);
@@ -76,7 +76,7 @@ function releaseCoupon(code, adminEmail) {
         sheet.getRange(i + 1, 5).setValue(newUsed);
         sheet.getRange(i + 1, 6).setValue('active');
         sheet.getRange(i + 1, 7).setValue(maxUses - newUsed);
-        logEvent(adminEmail, 'coupon_release', code);
+        logEvent(email, 'coupon_release', code);
         return { ok: true };
       }
     }
@@ -87,8 +87,8 @@ function releaseCoupon(code, adminEmail) {
 }
 
 /** Admin action: creates a batch of N distinct single-use codes. */
-function generateBatchCoupons(prefix, count, discountPercent, adminEmail) {
-  if (!isAdmin(adminEmail)) throw new Error('Not authorised.');
+function generateBatchCoupons(prefix, count, discountPercent) {
+  var email = requireAdmin_();
   var sheet = getTab_(TABS.COUPONS);
   var codes = [];
   for (var i = 0; i < count; i++) {
@@ -96,7 +96,7 @@ function generateBatchCoupons(prefix, count, discountPercent, adminEmail) {
     sheet.appendRow([code, 'batch', discountPercent, 1, 0, 'active', 1]);
     codes.push(code);
   }
-  logEvent(adminEmail, 'coupon_batch_created', codes.join(', '));
+  logEvent(email, 'coupon_batch_created', codes.join(', '));
   return codes;
 }
 
@@ -109,8 +109,8 @@ function generateBatchCoupons(prefix, count, discountPercent, adminEmail) {
  * in use. Returns {ok, code, error?} rather than throwing on a bad input,
  * so the admin page can show the problem without a failure-handler path.
  */
-function generateSharedCoupon(code, discountPercent, maxUses, adminEmail) {
-  if (!isAdmin(adminEmail)) throw new Error('Not authorised.');
+function generateSharedCoupon(code, discountPercent, maxUses) {
+  var email = requireAdmin_();
 
   maxUses = Number(maxUses);
   discountPercent = Number(discountPercent);
@@ -139,7 +139,7 @@ function generateSharedCoupon(code, discountPercent, maxUses, adminEmail) {
     }
 
     sheet.appendRow([finalCode, 'shared', discountPercent, maxUses, 0, 'active', maxUses]);
-    logEvent(adminEmail, 'coupon_shared_created', finalCode + ' (max ' + maxUses + ', ' + discountPercent + '%)');
+    logEvent(email, 'coupon_shared_created', finalCode + ' (max ' + maxUses + ', ' + discountPercent + '%)');
     return { ok: true, code: finalCode, discountPercent: discountPercent, maxUses: maxUses };
   } finally {
     lock.releaseLock();

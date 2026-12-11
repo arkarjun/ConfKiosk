@@ -57,9 +57,12 @@ function setupEverything() {
       'Next steps:\n' +
       '1. Open it — start with the ReadMe tab, then fill in Config, TicketTypes, and Questions for your event.\n' +
       '2. Add your own email (already there) and any co-organizers to the Admins tab.\n' +
-      '3. Back in the Apps Script editor: Deploy > New deployment > Web app ' +
-      '(Execute as: Me, Who has access: Anyone). That URL is your registration link;\n' +
-      '   add ?page=admin for the admin page, ?page=checkin for manual check-in.\n'
+      '3. Back in the Apps Script editor, create TWO deployments (Deploy > New deployment, twice):\n' +
+      '   - Public: Execute as Me, Who has access: Anyone. That /exec URL is your registration link —\n' +
+      '     the only one to share publicly.\n' +
+      '   - Admin: Execute as Me, Who has access: Anyone with a Google account. That /exec URL plus\n' +
+      '     ?page=admin or ?page=checkin is for your organizing team (still Admins-tab only).\n' +
+      '   Paste the admin deployment\'s URL into the Config tab\'s AdminDeploymentUrl row.\n'
   });
 
   Logger.log('Created: ' + url);
@@ -69,13 +72,14 @@ function setupEverything() {
 function seedDefaults_(ss) {
   var ownerEmail = Session.getEffectiveUser().getEmail();
 
-  ss.getSheetByName(TABS.CONFIG).getRange(2, 1, 6, 2).setValues([
+  ss.getSheetByName(TABS.CONFIG).getRange(2, 1, 7, 2).setValues([
     ['EventName', 'My Conference'],
     ['SenderName', 'My Conference Registrations'],
     ['ReplyTo', ownerEmail],
     ['MaxRegistrationsShown', '200'],
     ['EmailIntro', 'Your registration for {{eventName}} is confirmed.'],
-    ['EmailNote', '']
+    ['EmailNote', ''],
+    ['AdminDeploymentUrl', '']
   ]);
 
   ss.getSheetByName(TABS.QUESTIONS).getRange(2, 1, 3, 7).setValues([
@@ -106,6 +110,7 @@ function buildReadme_(ss) {
     ['Config', 'Value', 'The value for that setting. EventName appears in emails and the page title; SenderName is the "from name" on confirmation emails; ReplyTo is where replies go; MaxRegistrationsShown is a soft cap shown on the admin page (not enforced yet).'],
     ['Config', 'EmailIntro', "The confirmation email's opening line. Plain text only (no HTML tags — they'll show up as literal text, not formatting). {{name}} and {{eventName}} are replaced automatically."],
     ['Config', 'EmailNote', "Optional extra line shown right after EmailIntro — parking info, a sponsor thank-you, whatever's useful. Leave blank to omit it entirely. Same rules as EmailIntro: plain text, {{name}}/{{eventName}} supported."],
+    ['Config', 'AdminDeploymentUrl', "The URL of your admin-only deployment (see README.md 'Deploy this' — you need two deployments, one public and one admin-only). Paste it here once that second deployment exists, so the public page's \"not authorised\" message can point people to it. Leave blank until then."],
     ['', '', ''],
     ['TicketTypes', 'TicketTypeId', "A short internal code, no spaces (e.g. early-bird). Referenced by Registrations — don't change it once people have registered."],
     ['TicketTypes', 'Name', 'What registrants see in the dropdown, e.g. "Early Bird".'],
@@ -137,7 +142,7 @@ function buildReadme_(ss) {
     ['', '', ''],
     ['Log', '(all columns)', "An append-only audit trail of everything the app does — registrations, coupon holds/releases, check-ins. Useful for tracing a dispute; don't hand-edit."],
     ['', '', ''],
-    ['Admins', 'Email', 'Must match the Google account the person signs in with. Anyone listed here can open ?page=admin and ?page=checkin.'],
+    ['Admins', 'Email', 'Must match the Google account the person signs in with on the admin deployment (see Config!AdminDeploymentUrl) — that\'s what lets them open ?page=admin and ?page=checkin there.'],
     ['Admins', 'Role', 'Informational only right now — not enforced.'],
     ['', '', ''],
     ['Dashboard', '(all)', "Live formulas reading from Registrations/Coupons. Don't hand-edit; they'll be overwritten if setup ever regenerates this tab."]

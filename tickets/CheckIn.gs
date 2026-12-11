@@ -34,8 +34,8 @@ function generateCheckInCode_() {
  * Confirmed, and reports (without erroring) codes already checked in,
  * so staff at a gate get a clear message either way.
  */
-function checkInByCode(code, adminEmail) {
-  if (!isAdmin(adminEmail)) throw new Error('Not authorised.');
+function checkInByCode(code) {
+  var email = requireAdmin_();
   var normalized = String(code || '').trim().toUpperCase();
   if (!normalized) return { ok: false, error: 'Enter a check-in code.' };
 
@@ -59,8 +59,8 @@ function checkInByCode(code, adminEmail) {
 
         sheet.getRange(i + 1, 9).setValue(true);
         sheet.getRange(i + 1, 10).setValue(new Date());
-        sheet.getRange(i + 1, 11).setValue(adminEmail);
-        logEvent(adminEmail, 'checked_in', normalized + ' (' + name + ')');
+        sheet.getRange(i + 1, 11).setValue(email);
+        logEvent(email, 'checked_in', normalized + ' (' + name + ')');
         return { ok: true, name: name, ticketTypeId: rows[i][2] };
       }
     }

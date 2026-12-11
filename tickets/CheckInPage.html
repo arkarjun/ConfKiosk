@@ -8,6 +8,7 @@
   <div class="card">
     <h1>Check-in</h1>
     <p class="hint">Type the 6-character check-in code from the attendee's confirmation email or QR screen, then press Enter. Camera-based scanning is a future update.</p>
+    <p class="hint" id="signedInAs"></p>
     <div class="field">
       <label>Check-in code</label>
       <input type="text" id="codeInput" class="code-input" maxlength="6" autocomplete="off" autofocus>
@@ -18,6 +19,7 @@
 
   <script>
     var ADMIN_EMAIL = <?!= JSON.stringify(adminEmail) ?>;
+    document.getElementById('signedInAs').textContent = 'Signed in as ' + ADMIN_EMAIL;
     var input = document.getElementById('codeInput');
     var resultBox = document.getElementById('result');
 
@@ -49,7 +51,7 @@
           input.value = '';
           input.focus();
         })
-        .checkInByCode(code, ADMIN_EMAIL);
+        .checkInByCode(code);
     }
 
     document.getElementById('checkInBtn').addEventListener('click', submitCode);
