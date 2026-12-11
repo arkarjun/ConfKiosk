@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <?!= includeFile('Styles'); ?>
+</head>
+<body>
+  <div class="card">
+    <h1>Check-in</h1>
+    <p class="hint">Type the 6-character check-in code from the attendee's confirmation email or QR screen, then press Enter. Camera-based scanning is a future update.</p>
+    <div class="field">
+      <label>Check-in code</label>
+      <input type="text" id="codeInput" class="code-input" maxlength="6" autocomplete="off" autofocus>
+    </div>
+    <button id="checkInBtn">Check in</button>
+    <div id="result" class="message" style="display:none; margin-top:16px;"></div>
+  </div>
+
+  <script>
+    var ADMIN_EMAIL = <?!= JSON.stringify(adminEmail) ?>;
+    var input = document.getElementById('codeInput');
+    var resultBox = document.getElementById('result');
+
+    function showResult(text, isError) {
+      resultBox.textContent = text;
+      resultBox.className = 'message ' + (isError ? 'error' : 'success');
+      resultBox.style.display = 'block';
+    }
+
+    function submitCode() {
+      var code = input.value.trim();
+      if (!code) return;
+      var btn = document.getElementById('checkInBtn');
+      btn.disabled = true;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          btn.disabled = false;
+          if (res.ok) {
+            showResult('Checked in: ' + res.name + (res.ticketTypeId ? ' (' + res.ticketTypeId + ')' : ''), false);
+          } else {
+            showResult(res.error, true);
+          }
+          input.value = '';
+          input.focus();
+        })
+        .withFailureHandler(function (err) {
+          btn.disabled = false;
+          showResult('Something went wrong: ' + err.message, true);
+          input.value = '';
+          input.focus();
+        })
+        .checkInByCode(code, ADMIN_EMAIL);
+    }
+
+    document.getElementById('checkInBtn').addEventListener('click', submitCode);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitCode();
+      }
+    });
+    input.addEventListener('input', function () {
+      input.value = input.value.toUpperCase();
+    });
+  </script>
+</body>
+</html>

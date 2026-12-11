@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <?!= includeFile('Styles'); ?>
+</head>
+<body>
+  <div class="card">
+    <h1>Register</h1>
+    <div id="message" class="message" style="display:none;"></div>
+    <form id="reg-form">
+      <div class="field">
+        <label>Ticket type</label>
+        <select id="ticketType" required></select>
+        <div id="priceDisplay" class="price"></div>
+      </div>
+
+      <div class="field">
+        <label>Coupon code (optional)</label>
+        <div class="coupon-row">
+          <input type="text" id="couponCode" placeholder="e.g. EARLYBIRD">
+          <button type="button" id="applyCoupon">Apply</button>
+        </div>
+        <div id="couponMessage" class="hint"></div>
+      </div>
+
+      <div id="questionFields"></div>
+
+      <div style="position:absolute; left:-9999px;">
+        <label>Leave this field blank</label>
+        <input type="text" id="hp" name="hp" tabindex="-1" autocomplete="off">
+      </div>
+
+      <button type="submit" id="submitBtn">Register</button>
+    </form>
+    <button type="button" id="registerNewBtn" style="display:none;">Register New</button>
+  </div>
+
+  <script>
+    var basePrice = 0;
+    var appliedDiscount = 0;
+
+    function showMessage(text, isError) {
+      var el = document.getElementById('message');
+      el.textContent = text;
+      el.className = 'message ' + (isError ? 'error' : 'success');
+      el.style.display = 'block';
+    }
+
+    function updatePriceDisplay() {
+      var finalPrice = Math.round(basePrice * (100 - appliedDiscount) / 100);
+      document.getElementById('priceDisplay').textContent =
+        appliedDiscount > 0
+          ? 'Rs. ' + finalPrice + ' (Rs. ' + basePrice + ' minus ' + appliedDiscount + '%)'
+          : 'Rs. ' + finalPrice;
+    }
+
+    google.script.run.withSuccessHandler(function (types) {
+      var select = document.getElementById('ticketType');
+      types.forEach(function (t) {
+        var opt = document.createElement('option');
+        opt.value = t.id;
+        opt.textContent = t.name + ' — Rs. ' + t.price;
+        opt.dataset.price = t.price;
+        select.appendChild(opt);
+      });
+      basePrice = select.options.length ? Number(select.options[0].dataset.price) : 0;
+      updatePriceDisplay();
+    }).getTicketTypes();
+
+    document.getElementById('ticketType').addEventListener('change', function (e) {
+      basePrice = Number(e.target.selectedOptions[0].dataset.price);
+      updatePriceDisplay();
+    });
+
+    document.getElementById('applyCoupon').addEventListener('click', function () {
+      var code = document.getElementById('couponCode').value.trim();
+      var hint = document.getElementById('couponMessage');
+      if (!code) return;
+      hint.textContent = 'Checking…';
+      hint.className = 'hint';
+      google.script.run
+        .withSuccessHandler(function (result) {
+          if (result.ok) {
+            appliedDiscount = result.discountPercent;
+            hint.textContent = appliedDiscount + '% off applied.';
+            hint.className = 'hint success';
+          } else {
+            appliedDiscount = 0;
+            hint.textContent = result.error;
+            hint.className = 'hint error';
+          }
+          updatePriceDisplay();
+        })
+        .previewCoupon(code);
+    });
+
+    google.script.run.withSuccessHandler(function (fields) {
+      var container = document.getElementById('questionFields');
+      fields.forEach(function (f) {
+        var wrap = document.createElement('div');
+        wrap.className = 'field';
+        var label = document.createElement('label');
+        label.textContent = f.label + (f.required ? ' *' : '');
+        wrap.appendChild(label);
+
+        var input;
+        if (f.type === 'dropdown') {
+          input = document.createElement('select');
+          f.options.forEach(function (o) {
+            var opt = document.createElement('option');
+            opt.value = o; opt.textContent = o;
+            input.appendChild(opt);
+          });
+        } else if (f.type === 'textarea') {
+          input = document.createElement('textarea');
+        } else {
+          input = document.createElement('input');
+          input.type = (f.type === 'tel' || f.type === 'email') ? f.type : 'text';
+        }
+        input.id = 'q_' + f.id;
+        input.name = f.id;
+        if (f.required) input.required = true;
+        wrap.appendChild(input);
+        container.appendChild(wrap);
+      });
+    }).getFormFields();
+
+    document.getElementById('reg-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var submitBtn = document.getElementById('submitBtn');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Submitting…';
+
+      var answers = {};
+      document.querySelectorAll('#questionFields [id^="q_"]').forEach(function (el) {
+        answers[el.name] = el.value;
+      });
+
+      var formData = {
+        ticketTypeId: document.getElementById('ticketType').value,
+        couponCode: document.getElementById('couponCode').value.trim(),
+        answers: answers,
+        hp: document.getElementById('hp').value
+      };
+
+      google.script.run
+        .withSuccessHandler(function (result) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Register';
+          if (result.ok) {
+            if (result.status === 'confirmed') {
+              showMessage("You're registered! Check your email for confirmation.", false);
+              document.getElementById('reg-form').style.display = 'none';
+              document.getElementById('registerNewBtn').style.display = 'inline-block';
+            } else {
+              showMessage('Almost done — payment step is coming in the next build phase (amount: Rs. ' + result.amount + ').', false);
+            }
+          } else {
+            showMessage(result.error, true);
+          }
+        })
+        .withFailureHandler(function (err) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Register';
+          showMessage('Something went wrong: ' + err.message, true);
+        })
+        .submitRegistration(formData);
+    });
+
+    document.getElementById('registerNewBtn').addEventListener('click', function () {
+      var form = document.getElementById('reg-form');
+      form.reset();
+      form.style.display = 'block';
+      document.getElementById('registerNewBtn').style.display = 'none';
+      document.getElementById('message').style.display = 'none';
+
+      var hint = document.getElementById('couponMessage');
+      hint.textContent = '';
+      hint.className = 'hint';
+      appliedDiscount = 0;
+
+      var select = document.getElementById('ticketType');
+      if (select.options.length) {
+        select.selectedIndex = 0;
+        basePrice = Number(select.options[0].dataset.price);
+      }
+      updatePriceDisplay();
+    });
+  </script>
+</body>
+</html>

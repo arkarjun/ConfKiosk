@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <?!= includeFile('Styles'); ?>
+</head>
+<body>
+  <div class="section">
+    <div class="stat-label">Confirmed registrations</div>
+    <div class="stat" id="count">—</div>
+  </div>
+
+  <div class="section">
+    <h1>Generate coupon</h1>
+
+    <div class="field">
+      <label>Type</label>
+      <select id="couponMode">
+        <option value="batch">Batch — many distinct one-time codes</option>
+        <option value="shared">Shared — one code, usable many times (for bulk sharing)</option>
+      </select>
+    </div>
+
+    <div id="batchFields">
+      <div class="field"><label>Prefix</label><input id="batchPrefix" value="SPEAKER"></div>
+      <div class="field"><label>How many codes</label><input id="batchCount" type="number" value="10"></div>
+      <div class="field"><label>Discount %</label><input id="batchDiscount" type="number" value="100"></div>
+    </div>
+
+    <div id="sharedFields" style="display:none;">
+      <div class="field">
+        <label>Code (optional)</label>
+        <input id="sharedCode" placeholder="Leave blank to auto-generate, e.g. EARLYBIRD50">
+      </div>
+      <div class="field"><label>Max uses — how many people can use this one code</label><input id="sharedMaxUses" type="number" value="50"></div>
+      <div class="field"><label>Discount %</label><input id="sharedDiscount" type="number" value="20"></div>
+    </div>
+
+    <button id="generateBtn">Generate</button>
+    <pre id="couponResult" style="white-space:pre-wrap; font-size:12px;"></pre>
+  </div>
+
+  <div class="section">
+    <h1>Pending payment</h1>
+    <table id="pendingTable">
+      <thead><tr><th>ID</th><th>Since</th><th>Amount</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <script>
+    var ADMIN_EMAIL = <?!= JSON.stringify(adminEmail) ?>;
+
+    google.script.run.withSuccessHandler(function (data) {
+      document.getElementById('count').textContent = data.confirmedCount;
+      var tbody = document.querySelector('#pendingTable tbody');
+      data.pending.forEach(function (r) {
+        var tr = document.createElement('tr');
+        var idCell = document.createElement('td'); idCell.textContent = r.id;
+        var sinceCell = document.createElement('td'); sinceCell.textContent = r.since;
+        var amountCell = document.createElement('td'); amountCell.textContent = 'Rs. ' + r.amount;
+        var actionCell = document.createElement('td');
+        var btn = document.createElement('button');
+        btn.textContent = 'Release';
+        btn.onclick = function () {
+          btn.disabled = true;
+          google.script.run
+            .withSuccessHandler(function () { location.reload(); })
+            .withFailureHandler(function (err) { alert(err.message); btn.disabled = false; })
+            .releaseRegistration(r.id, ADMIN_EMAIL);
+        };
+        actionCell.appendChild(btn);
+        tr.appendChild(idCell); tr.appendChild(sinceCell); tr.appendChild(amountCell); tr.appendChild(actionCell);
+        tbody.appendChild(tr);
+      });
+    }).getAdminSummary();
+
+    var couponMode = document.getElementById('couponMode');
+    var batchFields = document.getElementById('batchFields');
+    var sharedFields = document.getElementById('sharedFields');
+    var couponResult = document.getElementById('couponResult');
+
+    couponMode.addEventListener('change', function () {
+      var isShared = couponMode.value === 'shared';
+      batchFields.style.display = isShared ? 'none' : 'block';
+      sharedFields.style.display = isShared ? 'block' : 'none';
+      couponResult.textContent = '';
+    });
+
+    document.getElementById('generateBtn').addEventListener('click', function () {
+      var btn = document.getElementById('generateBtn');
+      btn.disabled = true;
+      couponResult.textContent = 'Generating…';
+
+      if (couponMode.value === 'shared') {
+        var code = document.getElementById('sharedCode').value;
+        var maxUses = Number(document.getElementById('sharedMaxUses').value);
+        var discount = Number(document.getElementById('sharedDiscount').value);
+        google.script.run
+          .withSuccessHandler(function (result) {
+            btn.disabled = false;
+            if (result.ok) {
+              couponResult.textContent = result.code + '  (up to ' + result.maxUses + ' uses, ' + result.discountPercent + '% off)\n\nShare this one code with the group.';
+            } else {
+              couponResult.textContent = result.error;
+            }
+          })
+          .withFailureHandler(function (err) {
+            btn.disabled = false;
+            couponResult.textContent = 'Something went wrong: ' + err.message;
+          })
+          .generateSharedCoupon(code, discount, maxUses, ADMIN_EMAIL);
+      } else {
+        var prefix = document.getElementById('batchPrefix').value;
+        var count = Number(document.getElementById('batchCount').value);
+        var batchDiscount = Number(document.getElementById('batchDiscount').value);
+        google.script.run
+          .withSuccessHandler(function (codes) {
+            btn.disabled = false;
+            couponResult.textContent = codes.join('\n');
+          })
+          .withFailureHandler(function (err) {
+            btn.disabled = false;
+            couponResult.textContent = 'Something went wrong: ' + err.message;
+          })
+          .generateBatchCoupons(prefix, count, batchDiscount, ADMIN_EMAIL);
+      }
+    });
+  </script>
+</body>
+</html>
