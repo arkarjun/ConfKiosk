@@ -53,11 +53,12 @@ npm run build:standalone
 ```
 
 The test suite only covers pure logic (`Codes.gs`, `Email.gs`'s template
-filling, `Fields.gs`'s column filtering) - anything touching
+filling, `Fields.gs`'s column filtering, `CertTypes.gs`'s certificate-type
+and Config-key handling) - anything touching
 `SpreadsheetApp`, `DriveApp`, or `MailApp` needs a real deployment to
 verify manually. If you're adding a function to `core/` that has any pure
 logic worth isolating, please do (see the existing `module.exports`
-guards at the bottom of `Codes.gs`, `Fields.gs`, `Email.gs` for the
+guards at the bottom of `Codes.gs`, `Fields.gs`, `Email.gs`, `CertTypes.gs` for the
 pattern - it's just `if (typeof module !== 'undefined')`, which is a
 no-op inside real Apps Script).
 

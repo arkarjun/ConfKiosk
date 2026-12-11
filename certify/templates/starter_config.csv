@@ -1,20 +1,22 @@
 Key,Value
-TemplateFileId,
-ImageWidth,1200
-ImageHeight,850
-FieldPositions,[]
-EmailSubject,Your certificate for {{EventName}}
-EmailBody,"Hi {{Name}},
+certify.certs,participation
+certify.EventName,
+certify.EmailFromName,
+certify.ReplyToEmail,
+certify.PortalUrl,
+certify.participation.Label,Participation
+certify.participation.TemplateFileId,
+certify.participation.ImageWidth,1200
+certify.participation.ImageHeight,850
+certify.participation.FieldPositions,[]
+certify.participation.SelectedFields,
+certify.participation.EmailSubject,Your {{CertificateName}} certificate for {{EventName}}
+certify.participation.EmailBody,"Hi {{Name}},
 
-Thank you for taking part in {{EventName}}.
-You can download your certificate here:
+Thank you for being part of {{EventName}}.
+You can download your {{CertificateName}} certificate here:
 {{PortalLink}}
 
 If asked, your access code is: {{Code}}
 
 Regards"
-EmailFromName,
-ReplyToEmail,
-DefaultEventName,
-ParticipantPortalUrl,
-SelectedFields,

@@ -6,6 +6,10 @@ participant data - everything lives in your own Google account.
 
 - **Admin uploads a design once**, drags six-or-however-many fields into
   position visually, and manages a participant list in a plain Sheet.
+- **Several certificate types per event.** Participation, Talk, Volunteer,
+  or whatever you need: each type has its own design, email text and list
+  of recipients, set up from the same Admin panel. A participant who is due
+  more than one gets a short list to choose from on the portal.
 - **Participants self-serve**: they get an emailed link (or type in an
   email + code), and their certificate is rendered live in their own
   browser as a `<canvas>` and downloaded as a PNG or PDF. **Nothing is
@@ -45,7 +49,8 @@ just curious how the two modes share one codebase.
 
 ```
 src/
-  core/         shared logic - auth, config, fields, codes, email, render, web
+  core/         shared logic - tabs, certificate types, config, auth, fields,
+                codes, issued tracking, email, render, web
   bound/        the "one event, one Sheet" shell (default)
   standalone/   the "one script, many events via a registry" shell
   ui/           AdminPanel.html + ParticipantPortal.html, shared by both
@@ -156,6 +161,8 @@ path.
   default - a forwarded email lets someone else view/download that
   person's certificate. This is a deliberate simplicity trade-off; PRs
   adding optional expiry/one-time-use are welcome.
+- A certificate is only released to someone whose row is ticked for that
+  certificate type, and only after the email and code match.
 - Admin access requires signing in with a Google account **and** being
   listed in an Admins tab (the Sheet's owner is always an implicit admin,
   even if that tab is empty, so you can never lock yourself out).

@@ -6,7 +6,7 @@
  */
 const path = require('path');
 
-const tests = ['codes.test.js', 'email-template.test.js', 'fields.test.js'];
+const tests = ['codes.test.js', 'email-template.test.js', 'fields.test.js', 'cert-types.test.js'];
 
 let failed = 0;
 console.log('Running tests:\n');

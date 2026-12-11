@@ -8,8 +8,6 @@
  * as `adminsSs` - this module doesn't know or care which one it is.
  */
 
-var SHEET_ADMINS = 'Admins';
-
 function getActiveEmail_() {
   try {
     var email = Session.getActiveUser().getEmail();

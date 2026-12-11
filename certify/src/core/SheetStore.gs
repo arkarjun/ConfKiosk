@@ -32,3 +32,15 @@ function getAllDataRows_(sheet) {
   var numCols = sheet.getLastColumn();
   return sheet.getRange(2, 1, lastRow - 1, numCols).getValues();
 }
+
+/** Cell value -> text. Dates become "12 November 2026" in the script's
+ *  time zone; empty cells become an empty string. Used for email
+ *  placeholders and for anything sent to the browser (a Date object can
+ *  not be returned through google.script.run). */
+function cellToText_(v) {
+  if (v === null || v === undefined) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    return Utilities.formatDate(v, Session.getScriptTimeZone(), 'd MMMM yyyy');
+  }
+  return v.toString();
+}

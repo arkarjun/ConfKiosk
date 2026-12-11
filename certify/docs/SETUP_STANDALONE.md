@@ -1,4 +1,4 @@
-# Setup — Standalone + Registry mode (advanced, many events)
+# Setup - Standalone + Registry mode (advanced, many events)
 
 Use this if you (or your org) will run this tool for many events over
 time and want **one pair of URLs, forever** - adding a new event becomes
@@ -12,19 +12,21 @@ creating a Script Property. If that's not you, start with
 
 ## 1. Create the registry hub Sheet
 
-A separate Google Sheet, e.g. "Certificate Generator — Registry". Create
+A separate Google Sheet, e.g. "Certificate Generator - Registry". Create
 two tabs:
 
 - **Events**: import `templates/starter_registry_events.csv`. Columns:
   `EventId, EventName, SheetId, Active`.
 - **Admins**: import `templates/starter_admins.csv`. This is the
   **global** admin list - anyone here can administer *every* registered
-  event, so keep it to trusted organizers.
+  event, so keep it to trusted organisers.
 
 ## 2. Create each event's own Sheet
 
 For every event, create a Sheet with just **`Participants`** and
-**`Config`** tabs (no `Admins` tab needed here - see step 1). Import
+**`Config`** tabs (no `Admins` tab needed here - see step 1; the
+`Certify_Issued` tab is created for you the first time that event's Admin
+panel is opened). Import
 `templates/starter_participants.csv` and `templates/starter_config.csv`
 as in the bound guide, fill in participants, and note the Sheet's file ID
 from its URL.
@@ -84,7 +86,7 @@ npm run push:standalone
 Unlike the bound version, do **not** pass `--parentId` - a standalone
 script isn't attached to any Sheet.
 
-## 4. Point it at your registry, and authorize
+## 4. Point it at your registry, and authorise
 
 Open the project from script.google.com, or from the `build/standalone`
 folder with:
@@ -105,7 +107,7 @@ function dropdown:
    [`src/standalone/Standalone.gs`](../src/standalone/Standalone.gs) (the
    file named `Standalone` in the editor): open that file, pick
    `setupAddMeAsAdmin` in the function dropdown, then **Run** (▶). The
-   first run asks for authorization - Review permissions → your account
+   first run asks for authorisation - Review permissions → your account
    → Advanced → "Go to `<project>` (unsafe)" → Allow. Check the hub's
    `Admins` tab - your email should now be there.
 
@@ -113,15 +115,15 @@ function dropdown:
 tab; the bound version of the same function, in `src/bound/Bound.gs`,
 writes to the event Sheet's own `Admins` tab.)
 
-## 5. Deploy #1 — Participant Portal (no sign-in)
+## 5. Deploy #1 - Participant Portal (no sign-in)
 
 **Deploy → New deployment** → Type: **Web app** → Execute as: **Me** →
 Who has access: **Anyone** → **Deploy** → copy the URL. This is your
 **Participant Portal URL** - the same one for every event, forever.
 Participant links now look like:
-`<Participant Portal URL>?event=<EventId>&email=...&code=...`
+`<Participant Portal URL>?event=<EventId>&cert=<type>&email=...&code=...`
 
-## 6. Deploy #2 — Admin Panel (Google sign-in required)
+## 6. Deploy #2 - Admin Panel (Google sign-in required)
 
 **Deploy → New deployment** → Type: **Web app** → Execute as: **Me** →
 Who has access: **Anyone with a Google account** → **Deploy** → copy the
@@ -131,13 +133,14 @@ URL. This is your **Admin Panel URL**. Admin links look like:
 ## 7. Configure and run each event
 
 Open `<Admin Panel URL>?event=<EventId>` for the event you're working on.
-Everything from here is identical to the bound guide's step 7 (choose the
-fields, upload the design, position them, select recipients): set the `ParticipantPortalUrl` in that event's
-own Config (it needs the **event-aware** portal URL, i.e. include
+Everything from here is identical to the bound guide's step 7 (event
+settings, certificate types, then fields, design, email text and
+recipients for each type). Set the **Participant Portal URL** under Event
+settings (it needs the **event-aware** portal URL, i.e. include
 `?event=<EventId>` when you paste it in, so emailed links carry the right
 event id), generate codes, send emails.
 
-Each event's Config, participants, and certificate design are completely
+Each event's Config, participants, certificate types and designs are completely
 separate - only the Admins list and the two URLs are shared.
 
 ## 8. Adding a new event later

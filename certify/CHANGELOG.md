@@ -5,6 +5,54 @@ follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
+### Added
+- **Multiple certificate types per event** (Participation, Talk,
+  Volunteer, and so on). Each type has its own background image, field
+  positions, email subject and body, and recipients. The Admin panel has a
+  row of type buttons, an **Add certificate type** box and a **Remove this
+  type** button; steps 1 to 4 then work on the selected type.
+- One checkbox column per type on the Participants tab, headed
+  `certify.<type>`: TRUE issues that certificate, FALSE or empty does not.
+  Adding a type creates its column for you.
+- New `Certify_Issued` tab (CertId, Email, EmailStatus, SentDate,
+  Downloaded, FirstDownloadDate) holding email and download status per type
+  and person. Created automatically.
+- Participant portal: a person due several certificates gets a list to
+  choose from; a link with `cert=<type>` opens that certificate directly.
+- `{{CertificateName}}` email placeholder.
+- Sending stops cleanly when the daily email limit is reached and says how
+  many were left; run it again later to continue.
+- Tests for certificate ids, Config keys and the per-type flags
+  (`test/cert-types.test.js`).
+
+### Changed
+- **Breaking, no migration** (only test installs existed): all Config keys
+  now start with `certify.` and the per-type ones with `certify.<type>.`.
+  `ParticipantPortalUrl`, `DefaultEventName`, `EmailFromName`,
+  `ReplyToEmail` became `certify.PortalUrl`, `certify.EventName`,
+  `certify.EmailFromName`, `certify.ReplyToEmail`; design and email keys
+  moved under the type. Re-import `templates/starter_config.csv` and
+  `templates/starter_participants.csv` into a fresh Sheet.
+- The `SendEmail`, `EmailStatus`, `SentDate`, `Downloaded` and
+  `FirstDownloadDate` columns are no longer used on the Participants tab.
+  Required columns are now just `Name`, `Email` and `Code`.
+- Tab names live in one file, `src/core/Tabs.gs`, ready for a per-type
+  recipient source in a later version.
+- Participant portal functions renamed: `participantListCerts`,
+  `participantGetCertData` (replacing `participantValidateAndGetCertData`);
+  `participantConfirmDownload` takes the certificate type.
+
+### Fixed
+- The Admin panel's participants list could fail to load when a sheet held
+  real date cells, because a Date cannot be returned through
+  `google.script.run`. Dates are now sent as text.
+- The result of **Send emails** was immediately replaced by "N loaded";
+  it now stays visible.
+- The pages no longer print the `event` and `cert` URL parameters into
+  their scripts unescaped.
+
 ## [0.2.1] - 2026-12-10
 
 ### Fixed

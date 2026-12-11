@@ -1,34 +1,34 @@
 /**
- * Fields.gs — data-driven field discovery.
+ * Fields.gs - data-driven field discovery.
  *
  * The set of fields you can position on a certificate is NOT hardcoded.
- * Any column in the Participants tab that isn't one of the reserved
- * bookkeeping columns below is automatically offered as a positionable
- * field in the Admin panel. Want a certificate with "Team Name" or
- * "Hours Completed" or "Certificate Number"? Just add that column to
- * Participants - no code changes needed.
+ * Any column in the Participants tab that is not one of the reserved
+ * columns below is automatically offered as a positionable field in the
+ * Admin panel. Want a certificate with "Team Name" or "Hours Completed"
+ * or "Certificate Number"? Just add that column to Participants - no code
+ * changes needed.
+ *
+ * Reserved: Email and Code, any column headed "certify.<id>" (the
+ * per-certificate checkbox columns), and the bookkeeping columns that
+ * older versions kept on this tab (now held in the Certify_Issued tab).
+ * Those old columns are still recognised so an upgraded Sheet does not
+ * offer them as certificate fields.
  */
 
 var SYSTEM_COLUMNS_ = [
-  'Email', 'Code', 'SendEmail', 'EmailStatus', 'SentDate', 'Downloaded', 'FirstDownloadDate'
+  'Email', 'Code',
+  'SendEmail', 'EmailStatus', 'SentDate', 'Downloaded', 'FirstDownloadDate'
 ];
 
 function isSystemColumn_(header) {
   var h = (header || '').toString().trim().toLowerCase();
+  if (h.indexOf('certify.') === 0) return true;
   return SYSTEM_COLUMNS_.some(function (c) { return c.toLowerCase() === h; });
 }
 
-/** Ordered list of column headers available as positionable fields -
- *  everything in the Participants tab except the bookkeeping columns. */
-function getAvailableFields_(participantsSheet) {
-  var map = getHeaderMap_(participantsSheet);
-  var headers = Object.keys(map).sort(function (a, b) { return map[a] - map[b]; });
-  return headers.filter(function (h) { return !isSystemColumn_(h); });
-}
-
 /** Every column header in the Participants tab, in sheet order, each
- *  flagged `system: true` if it is a reserved bookkeeping column. Powers
- *  the Admin panel's "which columns go on the certificate" picker. */
+ *  flagged `system: true` if it is reserved. Powers the Admin panel's
+ *  "which columns go on the certificate" picker. */
 function getSheetHeaders_(participantsSheet) {
   var map = getHeaderMap_(participantsSheet);
   return Object.keys(map)
@@ -39,7 +39,7 @@ function getSheetHeaders_(participantsSheet) {
 /** Lowercase-keyed lookup of one row's values, keyed by header text, for
  *  matching against FieldPositions entries (which store the exact header
  *  text as `field`, matched case-insensitively so casing changes in the
- *  sheet don't break existing saved positions). */
+ *  sheet do not break existing saved positions). */
 function buildFieldValueLookup_(rowArray, headerMap) {
   var values = {};
   Object.keys(headerMap).forEach(function (header) {

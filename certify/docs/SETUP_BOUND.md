@@ -1,4 +1,4 @@
-# Setup — Bound mode (default, one event per Sheet)
+# Setup - Bound mode (default, one event per Sheet)
 
 Use this if you're running one certificate program and want the simplest
 possible path. To run another event later, you make a fresh copy of the
@@ -11,9 +11,12 @@ by copy-pasting into the browser editor. Both end up in the same place.
 ## 1. Create the Google Sheet
 
 1. Create a new, blank Google Sheet. Name it something like
-   `<Event Name> — Certificate Generator`.
+   `<Event Name> - Certificate Generator`.
 2. Create three tabs, named **exactly**: `Participants`, `Config`,
-   `Admins` (case-sensitive, no extra spaces).
+   `Admins` (case-sensitive, no extra spaces). A fourth tab,
+   `Certify_Issued`, is created for you automatically the first time you
+   open the Admin panel: it records which certificate emails were sent and
+   which were downloaded.
 3. Import the matching starter CSV from `templates/` into each tab
    (File → Import → Upload → select the CSV → Insert location: "Replace
    current sheet" → Import data):
@@ -24,16 +27,22 @@ by copy-pasting into the browser editor. Both end up in the same place.
 
 The `Participants` starter includes `Designation, Affiliation, EventName,
 EventDate, Role` as example columns - **these are just examples**. Add,
-remove, or rename columns freely; anything that isn't `Email`, `Code`,
-`SendEmail`, `EmailStatus`, `SentDate`, `Downloaded`, or
-`FirstDownloadDate` becomes an available field in the Admin panel
-automatically. Keep `Name` and `Email` at minimum.
+remove, or rename columns freely; anything that isn't `Email`, `Code` or a
+`certify.<type>` column becomes an available field in the Admin panel
+automatically. Keep `Name`, `Email` and `Code` at minimum.
+
+**One column per certificate type.** The starter has a `certify.participation`
+column. A cell that is `TRUE` (a ticked checkbox) means that person is issued
+that certificate; `FALSE` or empty means they are not. You never create these
+columns by hand: adding a certificate type in the Admin panel (step 7) adds
+its `certify.<type>` column for you.
 
 ## 2. Add your participants
 
-Fill in one row per person. Leave `Code`, `SendEmail`, `EmailStatus`,
-`SentDate`, `Downloaded`, `FirstDownloadDate` blank - the tool fills
-these in.
+Fill in one row per person. Leave `Code` blank - the tool fills it in.
+Tick the `certify.<type>` box for each certificate a person should get (or
+do it later from the Admin panel with **Select all**). Email status and
+downloads are not stored on this tab; they go in `Certify_Issued`.
 
 ## 3. Get the code into Apps Script
 
@@ -97,7 +106,7 @@ From the Sheet: **Extensions → Apps Script**. Delete the placeholder
 
 | Repo file | Add in the editor as | Name to type |
 |---|---|---|
-| every `.gs` in [`src/core/`](../src/core/) (9 files) | **Script** | e.g. `Web` (not `Web.gs`) |
+| every `.gs` in [`src/core/`](../src/core/) (12 files) | **Script** | e.g. `Web` (not `Web.gs`) |
 | [`src/bound/Bound.gs`](../src/bound/Bound.gs) | **Script** | `Bound` |
 | [`src/ui/AdminPanel.html`](../src/ui/AdminPanel.html) | **HTML** | `AdminPanel` |
 | [`src/ui/ParticipantPortal.html`](../src/ui/ParticipantPortal.html) | **HTML** | `ParticipantPortal` |
@@ -117,25 +126,25 @@ web-app access settings.
 
 Save the project (Ctrl/Cmd+S).
 
-## 4. Authorize the script
+## 4. Authorise the script
 
 Run `setupAddMeAsAdmin` once. It lives in
 [`src/bound/Bound.gs`](../src/bound/Bound.gs) (the file named `Bound` in
 the editor): open that file, pick `setupAddMeAsAdmin` in the function
-dropdown at the top of the editor, then **Run** (▶). The first time, you'll see an authorization
+dropdown at the top of the editor, then **Run** (▶). The first time, you'll see an authorisation
 prompt - Review permissions → your account → Advanced → "Go to
 `<project>` (unsafe)" → Allow. (This warning is normal for any
 unpublished script, including your own.) Check the `Admins` tab - your
 email should now be there.
 
-## 5. Deploy #1 — Participant Portal (no sign-in)
+## 5. Deploy #1 - Participant Portal (no sign-in)
 
 **Deploy → New deployment** → Type: **Web app** → Description:
 "Participant Portal" → Execute as: **Me** → Who has access: **Anyone**
 → **Deploy** → copy the Web app URL. This is the **Participant Portal
 URL**.
 
-## 6. Deploy #2 — Admin Panel (Google sign-in required)
+## 6. Deploy #2 - Admin Panel (Google sign-in required)
 
 **Deploy → New deployment** (a second, separate one) → Type: **Web app**
 → Description: "Admin Panel" → Execute as: **Me** → Who has access:
@@ -152,28 +161,48 @@ the same).
 
 Open the **Admin Panel URL**, sign in if asked.
 
+**Event settings** (shared by every certificate type). Paste in the
+**Participant Portal URL** from step 5 (required - emailed links need it),
+and optionally set a sender name, a reply-to address and the event name
+(used when a row leaves its `EventName` column blank). Press **Save event
+settings**.
+
+**Certificate types.** The starter gives you one, "Participation". Pick a
+type from the row of buttons to work on it, or type a name (for example
+`Volunteer`) and press **Add certificate type** to create another. Each type
+has its own design, email text and recipients, so changing one never affects
+the others. **Remove this type** takes a type off the list; its settings and
+column stay in your Sheet, so adding the same name again brings it back.
+
+For the type you have selected:
+
 1. **Choose the fields** - the panel lists the column headers of your
-   Participants tab. Tick the ones that should be printed on the
-   certificate (columns the tool uses for itself, like `Email` and
-   `Code`, are greyed out). Added a column to the sheet? Press **Reload
-   headers**. Then **Save field selection**.
-2. **Certificate design & positions** - upload your background image
+   Participants tab. Tick the ones that should be printed on this
+   certificate (columns the tool uses for itself, like `Email`, `Code` and
+   the `certify.<type>` columns, are greyed out). Added a column to the
+   sheet? Press **Reload headers**. Then **Save field selection**.
+2. **Certificate design & positions** - upload this type's background image
    (PNG/JPG). The left side holds the controls for one field at a time
    (pick it from the Fields list): font (a dropdown), size, colour
    (pick a swatch or type a hex code - the swatch shows the colour) and
    alignment. The right side is a live sample: each field appears as its
    column header, styled as you set it. Drag it where it should print,
    then **Save design & positions**.
-3. **Email & portal settings** - paste in the **Participant Portal URL**
-   from step 5 (required - emailed links need it), and optionally set a
-   sender name, reply-to address, default event name, and edit the
-   subject/body text. Every column of your sheet can be used as a
-   `{{Placeholder}}` there (the panel lists them), e.g. `{{Team Name}}`.
-4. **Participants** - "Refresh from Sheet" to confirm your rows loaded,
-   then **Generate codes for all**. Use **Select all** / **Clear all** at
-   the top, or untick "Send?" for individual people, then **Send emails
-   (checked rows)**. Already-sent rows are skipped automatically on
-   re-runs, so it's safe to run again after adding new people.
+3. **Email for this certificate** - edit the subject and body. Every column
+   of your sheet can be used as a `{{Placeholder}}` (the panel lists them),
+   e.g. `{{Team Name}}`. Two more are added for you: `{{CertificateName}}`
+   (this type's name) and `{{PortalLink}}` (the person's personal download
+   link). Press **Save email text**.
+4. **Recipients** - "Refresh from Sheet" to confirm your rows loaded, then
+   **Generate codes for all** (one code per person covers every certificate
+   they are due). Tick the people who should get this certificate, using
+   **Select all** / **Clear all** or the boxes in the table, then **Send
+   emails (ticked people)**. Anyone already emailed this certificate is
+   skipped on re-runs, so it is safe to run again after adding people or if
+   the daily email limit cut a run short.
+
+A person ticked for several types gets one email per type, each with its own
+text, and the portal shows them a list to choose from.
 
 Fonts: the dropdown offers Chilanka (handwriting), Inter (sans-serif) and
 Merriweather (serif), loaded from Google Fonts in the admin panel and in
@@ -188,9 +217,11 @@ and its own participant list, fully independent of this one.
 ## Notes & limits
 
 - **Email quota**: `MailApp` on a personal Gmail account sends roughly
-  100 recipients/day (much higher on Google Workspace). For a large
-  event, send in batches across a couple of days, or use a Workspace
-  account.
+  100 recipients/day (much higher on Google Workspace). Each certificate
+  type is a separate email, so three types to 50 people is 150 emails.
+  When the limit is reached the tool stops and says so; run **Send emails**
+  again the next day and it carries on where it left off, or use a
+  Workspace account.
 - **Multiple admins**: add more rows to the `Admins` tab (one Google
   account email per row).
 - See the main [README](../README.md) for the security model.

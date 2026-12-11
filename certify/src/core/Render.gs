@@ -1,5 +1,5 @@
 /**
- * Render.gs — assembles the data a participant's browser needs to draw
+ * Render.gs - assembles the data a participant's browser needs to draw
  * their certificate on a <canvas>, using the data-driven field list.
  * No file is ever generated or stored server-side: the client renders
  * and saves the PNG/PDF itself (see src/ui/ParticipantPortal.html).
@@ -31,18 +31,41 @@ function getImageDataUrl_(fileId) {
   return 'data:' + blob.getContentType() + ';base64,' + base64;
 }
 
-function buildCertData_(ctx, email, code) {
+var NOT_FOUND_MESSAGE_ = 'We could not find a certificate for that email and code. Please double-check and try again.';
+
+/** Step 1 of the participant flow: check email and code, and list the
+ *  certificates this person is due. No images are sent yet. */
+function listCertsForPerson_(ctx, email, code) {
   var found = findParticipantByEmailCode_(ctx, email, code);
-  if (!found) {
-    return { ok: false, error: 'We could not find a certificate for that email and code. Please double-check and try again.' };
+  if (!found) return { ok: false, error: NOT_FOUND_MESSAGE_ };
+  var raw = getConfigMap_(ctx.ss);
+  var ids = dueCertIds_(found.row, found.map, parseCertIds_(raw));
+  if (ids.length === 0) {
+    return { ok: false, error: 'No certificate has been issued to you yet. Please contact the organisers.' };
   }
-  var config = getConfig_(ctx.ss);
-  var imageDataUrl = getImageDataUrl_(config.TemplateFileId);
+  var nameCol = found.map['Name'];
+  return {
+    ok: true,
+    name: nameCol === undefined ? '' : cellToText_(found.row[nameCol]),
+    certs: ids.map(function (id) { return { id: id, label: readCertConfig_(raw, id).label }; })
+  };
+}
+
+/** Step 2: everything needed to draw one certificate. */
+function buildCertData_(ctx, email, code, certId) {
+  var found = findParticipantByEmailCode_(ctx, email, code);
+  if (!found) return { ok: false, error: NOT_FOUND_MESSAGE_ };
+  var raw = getConfigMap_(ctx.ss);
+  if (dueCertIds_(found.row, found.map, parseCertIds_(raw)).indexOf(certId) === -1) {
+    return { ok: false, error: 'That certificate has not been issued to you. Please contact the organisers.' };
+  }
+  var cert = readCertConfig_(raw, certId);
+  var imageDataUrl = getImageDataUrl_(cert.templateFileId);
   if (!imageDataUrl) {
-    return { ok: false, error: 'The certificate template has not been set up yet. Please contact the organizers.' };
+    return { ok: false, error: 'This certificate template has not been set up yet. Please contact the organisers.' };
   }
   var values = buildFieldValueLookup_(found.row, found.map);
-  var fields = (config.FieldPositions || []).map(function (f) {
+  var fields = cert.fieldPositions.map(function (f) {
     return {
       field: f.field,
       x: f.x, y: f.y,
@@ -50,14 +73,25 @@ function buildCertData_(ctx, email, code) {
       color: f.color || '#000000',
       fontFamily: f.fontFamily || 'Arial',
       align: f.align || 'center',
-      text: values[(f.field || '').toLowerCase()] || ''
+      text: cellToText_(values[(f.field || '').toLowerCase()])
     };
   });
   return {
     ok: true,
+    certId: cert.id,
+    label: cert.label,
     imageDataUrl: imageDataUrl,
-    imageWidth: config.ImageWidth || 1200,
-    imageHeight: config.ImageHeight || 850,
+    imageWidth: cert.imageWidth,
+    imageHeight: cert.imageHeight,
     fields: fields
   };
+}
+
+/** Record a first download, after checking the email and code. */
+function markDownloaded_(ctx, email, code, certId) {
+  var found = findParticipantByEmailCode_(ctx, email, code);
+  if (!found) return false;
+  var raw = getConfigMap_(ctx.ss);
+  if (dueCertIds_(found.row, found.map, parseCertIds_(raw)).indexOf(certId) === -1) return false;
+  return recordDownload_(ctx.ss, certId, email);
 }

@@ -13,6 +13,12 @@ module.exports = function run() {
     assert.ok(isSystemColumn_(c.toLowerCase()), 'system-column check should be case-insensitive');
   });
 
+  // Per-certificate checkbox columns are reserved, whatever the type id
+  ['certify.participation', 'Certify.Talk', ' certify.volunteer '].forEach((c) => {
+    assert.ok(isSystemColumn_(c), '"' + c + '" should be a system column');
+  });
+  assert.ok(!isSystemColumn_('Certification'), 'Certification is ordinary data, not a Certify column');
+
   ['Name', 'Designation', 'CertificateNumber', 'HoursCompleted', 'TeamName'].forEach((c) => {
     assert.ok(!isSystemColumn_(c), '"' + c + '" should NOT be treated as a system column');
   });

@@ -128,180 +128,263 @@
     .placeholder-box { border: 1px dashed var(--border); border-radius: 8px; padding: 40px 16px; text-align: center; color: var(--muted); font-size: 13px; }
     .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
     .toolbar .count { font-size: 12px; color: var(--muted); margin-left: 6px; }
+
+    /* ---- Certificate types ---- */
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+    .tab { background: #fff; color: var(--text); border: 1px solid var(--border); padding: 8px 16px; border-radius: 999px; font-weight: 600; }
+    .tab:hover { background: #f0f1f3; }
+    .tab.active, .tab.active:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .addrow { gap: 8px; }
+    .addrow input[type=text] { max-width: 320px; }
+    details.card > summary { cursor: pointer; font-size: 15px; font-weight: 600; }
+    details.card[open] > summary { margin-bottom: 12px; }
+    .curbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 12px; }
+    .curbar h2 { margin: 0; font-size: 17px; }
+    button.danger { background: #fff; color: var(--danger); border: 1px solid #fecaca; }
+    button.danger:hover { background: #fef2f2; }
   </style>
 </head>
 <body>
-  <h1>Certificate Generator — Admin</h1>
+  <h1>Certificate Generator - Admin</h1>
   <div class="sub">Signed in as <?= adminEmail ?><span class="badge" id="eventBadge" style="display:none;"></span></div>
+  <div class="status-msg" id="loadStatus"></div>
 
-  <!-- ===================== 1. Choose certificate fields ===================== -->
-  <div class="card">
-    <h2>1. Choose the fields for the certificate</h2>
-    <div class="hint" style="margin-top:0;">
-      These are the column headers in your <b>Participants</b> tab. Tick the ones that should be printed on the certificate.
-      Greyed-out columns are reserved for the tool's own bookkeeping. Added a column to the sheet? Press <b>Reload headers</b>.
-    </div>
-    <div id="chips" class="chips"></div>
-    <div id="noFieldsHint" class="hint" style="display:none; color:var(--danger);">
-      No usable columns found in the Participants tab yet. Add at least one column such as "Name" first.
-    </div>
-    <div class="row" style="margin-top:10px;">
-      <button id="reloadHeadersBtn" class="secondary">Reload headers</button>
-      <button id="saveFieldsBtn">Save field selection</button>
-      <span class="hint" id="fieldCount" style="margin:0;"></span>
-    </div>
-    <div class="status-msg" id="fieldsStatus"></div>
-  </div>
-
-  <!-- ===================== 2. Design ===================== -->
-  <div class="card">
-    <h2>2. Certificate design &amp; field positions</h2>
-    <div class="field" style="max-width:420px;">
-      <label>Upload certificate background image (PNG/JPG)</label>
-      <input type="file" id="templateFile" accept="image/png,image/jpeg">
-    </div>
-
-    <div id="designPlaceholder" class="placeholder-box">
-      Choose at least one field in step 1 and upload a background image to start designing.
-    </div>
-
-    <div class="designer" id="designer" style="display:none;">
-      <!-- LEFT: parameters -->
-      <div class="designer-left">
-        <h3>Fields</h3>
-        <div class="fieldlist" id="fieldList"></div>
-
-        <div class="params" id="params">
-          <h3 id="paramsTitle">Style</h3>
-          <div class="pgrid">
-            <div class="field" style="grid-column: 1 / -1;">
-              <label>Font</label>
-              <select id="pFont"></select>
-            </div>
-            <div class="field">
-              <label>Font size (px)</label>
-              <input type="number" id="pSize" min="8" max="400">
-            </div>
-            <div class="field">
-              <label>Colour</label>
-              <div class="colorrow">
-                <input type="color" id="pColorPicker" title="Pick a colour">
-                <input type="text" id="pColorHex" maxlength="7" placeholder="#1a1a1a" spellcheck="false">
-              </div>
-            </div>
-            <div class="field">
-              <label>Alignment</label>
-              <select id="pAlign">
-                <option value="left">Left</option>
-                <option value="center">Center</option>
-                <option value="right">Right</option>
-              </select>
-            </div>
-          </div>
-          <div class="hint">Drag the sample text on the right to position it. Alignment sets which edge sits on the anchor point.</div>
-        </div>
-
-        <div class="row" style="margin-top:14px;">
-          <button id="savePositionsBtn" disabled>Save design &amp; positions</button>
-        </div>
-        <div class="status-msg" id="designStatus"></div>
-      </div>
-
-      <!-- RIGHT: sample -->
-      <div class="designer-right">
-        <h3>Sample</h3>
-        <div id="posCanvasWrap">
-          <img id="posImg" alt="Certificate background">
-          <div id="markers"></div>
-        </div>
-        <div class="hint">Each field shows its column header as sample text, in the style you chose. Positions save at full image resolution.</div>
-      </div>
-    </div>
-    <div class="status-msg" id="designStatusTop"></div>
-  </div>
-
-  <!-- ===================== 3. Email & event settings ===================== -->
-  <div class="card">
-    <h2>3. Email &amp; portal settings</h2>
+  <!-- ===================== Event settings (shared) ===================== -->
+  <details class="card" id="settingsCard">
+    <summary>Event settings <span class="hint" style="font-weight:400;">(shared by every certificate type)</span></summary>
     <div class="grid2">
       <div class="field">
-        <label>Participant Portal URL (the "Anyone" deployment link — paste after you deploy it)</label>
+        <label>Participant Portal URL (the "Anyone" deployment link, pasted after you deploy it)</label>
         <input type="text" id="cfgPortalUrl" placeholder="https://script.google.com/macros/s/.../exec">
       </div>
       <div class="field">
         <label>Email "from" display name (optional)</label>
-        <input type="text" id="cfgFromName" placeholder="e.g. Event Organizers">
+        <input type="text" id="cfgFromName" placeholder="e.g. Event Organisers">
       </div>
       <div class="field">
         <label>Reply-To email (optional)</label>
         <input type="email" id="cfgReplyTo" placeholder="e.g. contact@yourevent.org">
       </div>
       <div class="field">
-        <label>Default event name (optional, used if a row leaves <code>EventName</code> blank)</label>
+        <label>Event name (optional, used when a row leaves its <code>EventName</code> column blank)</label>
         <input type="text" id="cfgEventName" placeholder="e.g. My Conference 2026">
       </div>
     </div>
-    <div class="field">
-      <label>Email subject</label>
-      <input type="text" id="cfgSubject" placeholder="Your certificate for {{EventName}}">
+    <button id="saveSettingsBtn">Save event settings</button>
+    <div class="status-msg" id="settingsStatus"></div>
+  </details>
+
+  <!-- ===================== Certificate types ===================== -->
+  <div class="card">
+    <h2>Certificate types</h2>
+    <div class="hint" style="margin-top:0;">
+      Each type (for example Participation, Talk, Volunteer) has its own design, email text and list of recipients.
+      Pick a type to work on it, or add a new one.
     </div>
-    <div class="field">
-      <label>Email body</label>
-      <textarea id="cfgBody" placeholder="Hi {{Name}}, ..."></textarea>
+    <div id="typeTabs" class="tabs"></div>
+    <div class="row addrow">
+      <input type="text" id="newTypeName" placeholder="New certificate type, e.g. Volunteer" maxlength="60">
+      <button id="addTypeBtn" class="secondary">Add certificate type</button>
     </div>
-    <div class="hint" id="placeholderHint" style="margin-top:0; margin-bottom:12px;"></div>
-    <button id="saveConfigBtn">Save settings</button>
-    <div class="status-msg" id="configStatus"></div>
+    <div class="status-msg" id="typeStatus"></div>
   </div>
 
-  <!-- ===================== 4. Participants ===================== -->
-  <div class="card">
-    <h2>4. Participants</h2>
-    <div class="toolbar">
-      <button id="selectAllBtn" class="secondary">Select all</button>
-      <button id="clearAllBtn" class="secondary">Clear all</button>
-      <span class="count" id="selectedCount"></span>
+  <div id="noTypes" class="card placeholder-box" style="display:none;">
+    No certificate types yet. Add your first one above, for example "Participation".
+  </div>
+
+  <div id="typeWork" style="display:none;">
+    <div class="curbar">
+      <h2>Working on: <span id="curLabel"></span></h2>
+      <button id="removeTypeBtn" class="danger">Remove this type</button>
     </div>
-    <div class="row" style="margin-bottom:12px;">
-      <button id="refreshBtn" class="secondary">Refresh from Sheet</button>
-      <button id="generateCodesBtn">Generate codes for all</button>
-      <button id="sendEmailsBtn">Send emails (checked rows)</button>
+
+    <!-- ===================== 1. Choose certificate fields ===================== -->
+    <div class="card">
+      <h2>1. Choose the fields for this certificate</h2>
+      <div class="hint" style="margin-top:0;">
+        These are the column headers in your <b>Participants</b> tab. Tick the ones that should be printed on the certificate.
+        Greyed-out columns are reserved for the tool's own bookkeeping. Added a column to the sheet? Press <b>Reload headers</b>.
+      </div>
+      <div id="chips" class="chips"></div>
+      <div id="noFieldsHint" class="hint" style="display:none; color:var(--danger);">
+        No usable columns found in the Participants tab yet. Add at least one column such as "Name" first.
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button id="reloadHeadersBtn" class="secondary">Reload headers</button>
+        <button id="saveFieldsBtn">Save field selection</button>
+        <span class="hint" id="fieldCount" style="margin:0;"></span>
+      </div>
+      <div class="status-msg" id="fieldsStatus"></div>
     </div>
-    <div class="status-msg" id="participantsStatus"></div>
-    <div class="tablewrap">
-      <table>
-        <thead id="participantsHead"><tr></tr></thead>
-        <tbody id="participantsBody"></tbody>
-      </table>
+
+    <!-- ===================== 2. Design ===================== -->
+    <div class="card">
+      <h2>2. Certificate design &amp; field positions</h2>
+      <div class="field" style="max-width:420px;">
+        <label>Upload certificate background image (PNG/JPG)</label>
+        <input type="file" id="templateFile" accept="image/png,image/jpeg">
+      </div>
+
+      <div id="designPlaceholder" class="placeholder-box">
+        Choose at least one field in step 1 and upload a background image to start designing.
+      </div>
+
+      <div class="designer" id="designer" style="display:none;">
+        <!-- LEFT: parameters -->
+        <div class="designer-left">
+          <h3>Fields</h3>
+          <div class="fieldlist" id="fieldList"></div>
+
+          <div class="params" id="params">
+            <h3 id="paramsTitle">Style</h3>
+            <div class="pgrid">
+              <div class="field" style="grid-column: 1 / -1;">
+                <label>Font</label>
+                <select id="pFont"></select>
+              </div>
+              <div class="field">
+                <label>Font size (px)</label>
+                <input type="number" id="pSize" min="8" max="400">
+              </div>
+              <div class="field">
+                <label>Colour</label>
+                <div class="colorrow">
+                  <input type="color" id="pColorPicker" title="Pick a colour">
+                  <input type="text" id="pColorHex" maxlength="7" placeholder="#1a1a1a" spellcheck="false">
+                </div>
+              </div>
+              <div class="field">
+                <label>Alignment</label>
+                <select id="pAlign">
+                  <option value="left">Left</option>
+                  <option value="center">Centre</option>
+                  <option value="right">Right</option>
+                </select>
+              </div>
+            </div>
+            <div class="hint">Drag the sample text on the right to position it. Alignment sets which edge sits on the anchor point.</div>
+          </div>
+
+          <div class="row" style="margin-top:14px;">
+            <button id="savePositionsBtn" disabled>Save design &amp; positions</button>
+          </div>
+          <div class="status-msg" id="designStatus"></div>
+        </div>
+
+        <!-- RIGHT: sample -->
+        <div class="designer-right">
+          <h3>Sample</h3>
+          <div id="posCanvasWrap">
+            <img id="posImg" alt="Certificate background">
+            <div id="markers"></div>
+          </div>
+          <div class="hint">Each field shows its column header as sample text, in the style you chose. Positions save at full image resolution.</div>
+        </div>
+      </div>
+      <div class="status-msg" id="designStatusTop"></div>
+    </div>
+
+    <!-- ===================== 3. Email ===================== -->
+    <div class="card">
+      <h2>3. Email for this certificate</h2>
+      <div class="field">
+        <label>Email subject</label>
+        <input type="text" id="cfgSubject">
+      </div>
+      <div class="field">
+        <label>Email body</label>
+        <textarea id="cfgBody"></textarea>
+      </div>
+      <div class="hint" id="placeholderHint" style="margin-top:0; margin-bottom:12px;"></div>
+      <button id="saveEmailBtn">Save email text</button>
+      <div class="status-msg" id="emailStatus"></div>
+    </div>
+
+    <!-- ===================== 4. Recipients ===================== -->
+    <div class="card">
+      <h2>4. Recipients</h2>
+      <div class="hint" style="margin-top:0; margin-bottom:12px;">
+        A tick means this person is issued <b>this</b> certificate. It is saved in the
+        <code id="flagColumnName"></code> column of the Participants tab, so you can also tick cells there directly.
+        Ticked people can download it from the portal and are emailed it when you press Send.
+      </div>
+      <div class="toolbar">
+        <button id="selectAllBtn" class="secondary">Select all</button>
+        <button id="clearAllBtn" class="secondary">Clear all</button>
+        <span class="count" id="selectedCount"></span>
+      </div>
+      <div class="row" style="margin-bottom:12px;">
+        <button id="refreshBtn" class="secondary">Refresh from Sheet</button>
+        <button id="generateCodesBtn">Generate codes for all</button>
+        <button id="sendEmailsBtn">Send emails (ticked people)</button>
+      </div>
+      <div class="status-msg" id="participantsStatus"></div>
+      <div class="tablewrap">
+        <table>
+          <thead id="participantsHead"><tr></tr></thead>
+          <tbody id="participantsBody"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 
   <script>
     // Injected by the server (Web.gs doGet). Empty string in bound mode.
-    var EVENT_ID = <?!= JSON.stringify(eventId || '') ?>;
+    var EVENT_ID = <?!= JSON.stringify(eventId || '').replace(/</g, '\\u003c') ?>;
 
     // Fonts offered in the dropdown. `family` is saved in Config and used
     // verbatim by the participant's canvas. Keep in sync with the
     // <link> tags in this file and in ParticipantPortal.html.
     var FONTS = [
-      { family: 'Chilanka',    label: 'Chilanka — handwriting', fallback: 'cursive' },
-      { family: 'Inter',       label: 'Inter — sans-serif',     fallback: 'sans-serif' },
-      { family: 'Merriweather',label: 'Merriweather — serif',   fallback: 'serif' }
+      { family: 'Chilanka',     label: 'Chilanka (handwriting)', fallback: 'cursive' },
+      { family: 'Inter',        label: 'Inter (sans-serif)',     fallback: 'sans-serif' },
+      { family: 'Merriweather', label: 'Merriweather (serif)',   fallback: 'serif' }
     ];
     var DEFAULT_STYLE = { fontSize: 32, color: '#1a1a1a', fontFamily: 'Inter', align: 'center' };
 
+    // Participants columns that are never shown as data in the recipients table.
+    var HIDDEN_COLUMNS = { rowIndex: 1, SendEmail: 1, EmailStatus: 1, SentDate: 1, Downloaded: 1, FirstDownloadDate: 1 };
+
     var state = {
-      config: null,
-      participants: [],
-      headers: [],            // [{name, system}] in sheet order
-      selectedFields: [],     // header names chosen for the certificate
-      activeField: null,
-      imgNaturalW: 0,
-      imgNaturalH: 0,
-      positions: {},          // field -> {field,x,y,fontSize,color,fontFamily,align}
-      newFileId: null,
-      imageReady: false
+      settings: {},
+      certs: [],              // certificate type configs, in list order
+      headers: [],            // [{name, system}] of the Participants tab
+      work: {},               // certId -> working copy of that type (see initWork)
+      currentId: null,
+      participants: []        // rows for the current type
     };
+
+    // The working copy of the current certificate type.
+    function W() { return state.work[state.currentId]; }
+
+    function initWork(cfg) {
+      var usable = usableHeaders();
+      var saved = Array.isArray(cfg.selectedFields) ? cfg.selectedFields : null;
+      var positions = {};
+      (cfg.fieldPositions || []).forEach(function (f) { positions[f.field] = f; });
+      // Initial selection: what the admin saved; else fields that already
+      // have positions; else every usable column.
+      if (!saved || saved.length === 0) {
+        var positioned = (cfg.fieldPositions || []).map(function (f) { return f.field; });
+        saved = positioned.length ? positioned : usable;
+      }
+      var selected = usable.filter(function (f) { return saved.indexOf(f) !== -1; });
+      return {
+        cfg: cfg,
+        selectedFields: selected,
+        activeField: selected[0] || null,
+        positions: positions,
+        newFileId: cfg.templateFileId || null,
+        imgW: cfg.imageWidth || 1200,
+        imgH: cfg.imageHeight || 850,
+        imageReady: false,
+        dataUrl: null,
+        imageRequested: false,
+        subject: cfg.emailSubject,
+        body: cfg.emailBody
+      };
+    }
 
     function setStatus(elId, msg, isErr) {
       var el = document.getElementById(elId);
@@ -340,55 +423,202 @@
         badge.style.display = 'inline-block';
       }
       buildFontDropdown();
-      loadHeadersThenConfig();
-      loadParticipants();
+
+      document.getElementById('saveSettingsBtn').addEventListener('click', saveSettings);
+      document.getElementById('addTypeBtn').addEventListener('click', addType);
+      document.getElementById('newTypeName').addEventListener('keydown', function (e) { if (e.key === 'Enter') addType(); });
+      document.getElementById('removeTypeBtn').addEventListener('click', removeType);
 
       document.getElementById('templateFile').addEventListener('change', onTemplateFileChosen);
       document.getElementById('savePositionsBtn').addEventListener('click', savePositions);
-      document.getElementById('saveConfigBtn').addEventListener('click', saveConfig);
-      document.getElementById('reloadHeadersBtn').addEventListener('click', function () { loadHeadersThenConfig(true); });
+      document.getElementById('reloadHeadersBtn').addEventListener('click', reloadHeaders);
       document.getElementById('saveFieldsBtn').addEventListener('click', saveFieldSelection);
-      document.getElementById('refreshBtn').addEventListener('click', loadParticipants);
+      document.getElementById('saveEmailBtn').addEventListener('click', saveEmail);
+      document.getElementById('cfgSubject').addEventListener('input', function (e) { if (W()) W().subject = e.target.value; });
+      document.getElementById('cfgBody').addEventListener('input', function (e) { if (W()) W().body = e.target.value; });
+      document.getElementById('refreshBtn').addEventListener('click', function () { loadParticipants(); });
       document.getElementById('generateCodesBtn').addEventListener('click', generateCodes);
       document.getElementById('sendEmailsBtn').addEventListener('click', sendEmails);
-      document.getElementById('selectAllBtn').addEventListener('click', function () { setAllSend(true); });
-      document.getElementById('clearAllBtn').addEventListener('click', function () { setAllSend(false); });
+      document.getElementById('selectAllBtn').addEventListener('click', function () { setAllFlags(true); });
+      document.getElementById('clearAllBtn').addEventListener('click', function () { setAllFlags(false); });
 
       wireParamInputs();
       window.addEventListener('resize', restyleAllMarkers);
       if (document.fonts && document.fonts.ready) document.fonts.ready.then(restyleAllMarkers);
+
+      loadState(null);
     };
 
-    // ---------- 1. headers + field selection ----------
-    function loadHeadersThenConfig(reloadOnly) {
+    // ---------- load everything ----------
+    function loadState(keepId) {
+      setStatus('loadStatus', 'Loading…', false);
       google.script.run
-        .withSuccessHandler(function (headers) {
-          state.headers = headers || [];
-          var usable = usableHeaders();
-          document.getElementById('noFieldsHint').style.display = usable.length === 0 ? 'block' : 'none';
-          if (reloadOnly) {
-            // Keep the current selection, dropping anything that no longer exists.
-            state.selectedFields = state.selectedFields.filter(function (f) { return usable.indexOf(f) !== -1; });
-            afterSelectionChanged();
-            renderChips();
-            setStatus('fieldsStatus', 'Headers reloaded.', false);
-          } else {
-            loadConfig();
-          }
+        .withSuccessHandler(function (res) {
+          setStatus('loadStatus', '', false);
+          state.settings = res.settings || {};
+          state.headers = res.headers || [];
+          state.certs = res.certs || [];
+          state.work = {};
+          state.certs.forEach(function (c) { state.work[c.id] = initWork(c); });
+
+          document.getElementById('cfgPortalUrl').value = state.settings.portalUrl || '';
+          document.getElementById('cfgFromName').value = state.settings.emailFromName || '';
+          document.getElementById('cfgReplyTo').value = state.settings.replyToEmail || '';
+          document.getElementById('cfgEventName').value = state.settings.eventName || '';
+          // Open the settings card until the portal link has been entered.
+          document.getElementById('settingsCard').open = !state.settings.portalUrl;
+
+          var ids = state.certs.map(function (c) { return c.id; });
+          state.currentId = ids.indexOf(keepId) !== -1 ? keepId : (ids[0] || null);
+          renderTabs();
+          renderCurrent();
         })
-        .withFailureHandler(function (err) { setStatus('fieldsStatus', err.message, true); })
-        .adminGetSheetHeaders(EVENT_ID);
+        .withFailureHandler(function (err) { setStatus('loadStatus', err.message, true); })
+        .adminGetState(EVENT_ID);
     }
 
     function usableHeaders() {
       return state.headers.filter(function (h) { return !h.system; }).map(function (h) { return h.name; });
     }
 
+    // ---------- event settings ----------
+    function saveSettings() {
+      var payload = {
+        portalUrl: document.getElementById('cfgPortalUrl').value.trim(),
+        emailFromName: document.getElementById('cfgFromName').value.trim(),
+        replyToEmail: document.getElementById('cfgReplyTo').value.trim(),
+        eventName: document.getElementById('cfgEventName').value.trim()
+      };
+      setStatus('settingsStatus', 'Saving…', false);
+      google.script.run
+        .withSuccessHandler(function (s) { state.settings = s; setStatus('settingsStatus', 'Saved.', false); })
+        .withFailureHandler(function (err) { setStatus('settingsStatus', err.message, true); })
+        .adminSaveSettings(EVENT_ID, payload);
+    }
+
+    // ---------- certificate types ----------
+    function renderTabs() {
+      var wrap = document.getElementById('typeTabs');
+      wrap.innerHTML = '';
+      state.certs.forEach(function (c) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'tab' + (c.id === state.currentId ? ' active' : '');
+        b.textContent = state.work[c.id].cfg.label;
+        b.addEventListener('click', function () { switchTo(c.id); });
+        wrap.appendChild(b);
+      });
+    }
+
+    function switchTo(id) {
+      if (id === state.currentId) return;
+      state.currentId = id;
+      renderTabs();
+      renderCurrent();
+    }
+
+    function addType() {
+      var input = document.getElementById('newTypeName');
+      var label = input.value.trim();
+      if (!label) { setStatus('typeStatus', 'Type a name first, for example "Volunteer".', true); return; }
+      setStatus('typeStatus', 'Adding…', false);
+      google.script.run
+        .withSuccessHandler(function (cfg) {
+          input.value = '';
+          state.certs.push(cfg);
+          state.work[cfg.id] = initWork(cfg);
+          state.currentId = cfg.id;
+          setStatus('typeStatus', 'Added "' + cfg.label + '". A "certify.' + cfg.id + '" column now exists in your Participants tab.', false);
+          renderTabs();
+          renderCurrent();
+        })
+        .withFailureHandler(function (err) { setStatus('typeStatus', err.message, true); })
+        .adminAddCert(EVENT_ID, label);
+    }
+
+    function removeType() {
+      var w = W();
+      if (!w) return;
+      var label = w.cfg.label;
+      if (!confirm('Remove "' + label + '"?\n\nParticipants will no longer be able to download it. Its settings and its column in the Participants tab stay in your Sheet, so adding "' + label + '" again brings it back.')) return;
+      var id = state.currentId;
+      google.script.run
+        .withSuccessHandler(function () {
+          state.certs = state.certs.filter(function (c) { return c.id !== id; });
+          delete state.work[id];
+          state.currentId = state.certs.length ? state.certs[0].id : null;
+          setStatus('typeStatus', 'Removed "' + label + '".', false);
+          renderTabs();
+          renderCurrent();
+        })
+        .withFailureHandler(function (err) { setStatus('typeStatus', err.message, true); })
+        .adminRemoveCert(EVENT_ID, id);
+    }
+
+    // Draw every step for the current certificate type.
+    function renderCurrent() {
+      var w = W();
+      document.getElementById('noTypes').style.display = w ? 'none' : 'block';
+      document.getElementById('typeWork').style.display = w ? 'block' : 'none';
+      if (!w) return;
+
+      document.getElementById('curLabel').textContent = w.cfg.label;
+      document.getElementById('flagColumnName').textContent = 'certify.' + w.cfg.id;
+      ['fieldsStatus', 'designStatus', 'designStatusTop', 'emailStatus', 'participantsStatus'].forEach(function (id) { setStatus(id, '', false); });
+      document.getElementById('templateFile').value = '';
+
+      renderChips();
+      document.getElementById('noFieldsHint').style.display = usableHeaders().length === 0 ? 'block' : 'none';
+
+      document.getElementById('cfgSubject').value = w.subject;
+      document.getElementById('cfgBody').value = w.body;
+      renderPlaceholderHint();
+
+      // Design: show this type's background image, fetching it once.
+      var img = document.getElementById('posImg');
+      img.removeAttribute('src');
+      w.imageReady = false;
+      if (w.dataUrl) {
+        showTemplatePreview(w, w.dataUrl);
+      } else if (w.cfg.templateFileId && !w.imageRequested) {
+        w.imageRequested = true;
+        google.script.run.withSuccessHandler(function (dataUrl) {
+          if (!dataUrl) return;
+          w.dataUrl = dataUrl;
+          if (W() === w) showTemplatePreview(w, dataUrl);
+        }).adminGetTemplateImageDataUrl(EVENT_ID, w.cfg.templateFileId);
+      }
+      renderDesigner();
+      loadParticipants();
+    }
+
+    // ---------- 1. headers + field selection ----------
+    function reloadHeaders() {
+      google.script.run
+        .withSuccessHandler(function (headers) {
+          state.headers = headers || [];
+          var usable = usableHeaders();
+          // Keep each type's selection, dropping anything that no longer exists.
+          Object.keys(state.work).forEach(function (id) {
+            var w = state.work[id];
+            w.selectedFields = w.selectedFields.filter(function (f) { return usable.indexOf(f) !== -1; });
+          });
+          document.getElementById('noFieldsHint').style.display = usable.length === 0 ? 'block' : 'none';
+          renderChips();
+          renderPlaceholderHint();
+          afterSelectionChanged();
+          setStatus('fieldsStatus', 'Headers reloaded.', false);
+        })
+        .withFailureHandler(function (err) { setStatus('fieldsStatus', err.message, true); })
+        .adminGetSheetHeaders(EVENT_ID);
+    }
+
     function renderChips() {
+      var w = W();
       var wrap = document.getElementById('chips');
       wrap.innerHTML = '';
       state.headers.forEach(function (h) {
-        var on = state.selectedFields.indexOf(h.name) !== -1;
+        var on = w.selectedFields.indexOf(h.name) !== -1;
         var chip = document.createElement('label');
         chip.className = 'chip' + (h.system ? ' system' : '') + (on ? ' on' : '');
         chip.style.marginBottom = '0';
@@ -398,10 +628,11 @@
           (h.system ? '<span class="tag">system</span>' : '');
         var cb = chip.querySelector('input');
         cb.addEventListener('change', function () {
-          var set = state.selectedFields.filter(function (f) { return f !== h.name; });
+          var cur = W();
+          var set = cur.selectedFields.filter(function (f) { return f !== h.name; });
           if (cb.checked) set.push(h.name);
           // keep sheet order
-          state.selectedFields = usableHeaders().filter(function (f) { return set.indexOf(f) !== -1; });
+          cur.selectedFields = usableHeaders().filter(function (f) { return set.indexOf(f) !== -1; });
           chip.classList.toggle('on', cb.checked);
           afterSelectionChanged();
         });
@@ -411,99 +642,56 @@
     }
 
     function updateFieldCount() {
-      var n = state.selectedFields.length;
+      var n = W().selectedFields.length;
       document.getElementById('fieldCount').textContent = n + ' field' + (n === 1 ? '' : 's') + ' selected';
     }
 
     function afterSelectionChanged() {
+      var w = W();
       updateFieldCount();
-      if (state.activeField && state.selectedFields.indexOf(state.activeField) === -1) state.activeField = null;
-      if (!state.activeField && state.selectedFields.length) state.activeField = state.selectedFields[0];
+      if (w.activeField && w.selectedFields.indexOf(w.activeField) === -1) w.activeField = null;
+      if (!w.activeField && w.selectedFields.length) w.activeField = w.selectedFields[0];
       renderDesigner();
     }
 
     function saveFieldSelection() {
+      var w = W(), id = state.currentId;
       setStatus('fieldsStatus', 'Saving…', false);
       google.script.run
         .withSuccessHandler(function () { setStatus('fieldsStatus', 'Saved.', false); })
         .withFailureHandler(function (err) { setStatus('fieldsStatus', err.message, true); })
-        .adminSetConfig(EVENT_ID, { SelectedFields: state.selectedFields });
+        .adminSaveCert(EVENT_ID, id, { selectedFields: w.selectedFields });
     }
 
-    // ---------- config ----------
-    function loadConfig() {
-      google.script.run
-        .withSuccessHandler(function (cfg) {
-          state.config = cfg;
-          document.getElementById('cfgPortalUrl').value = cfg.ParticipantPortalUrl || '';
-          document.getElementById('cfgFromName').value = cfg.EmailFromName || '';
-          document.getElementById('cfgReplyTo').value = cfg.ReplyToEmail || '';
-          document.getElementById('cfgEventName').value = cfg.DefaultEventName || '';
-          document.getElementById('cfgSubject').value = cfg.EmailSubject || 'Your certificate for {{EventName}}';
-          document.getElementById('cfgBody').value = cfg.EmailBody ||
-            'Hi {{Name}},\n\nThank you for taking part in {{EventName}}.\nYou can download your certificate here:\n{{PortalLink}}\n\nIf asked, your access code is: {{Code}}\n\nRegards';
-          renderPlaceholderHint();
-
-          (cfg.FieldPositions || []).forEach(function (f) { state.positions[f.field] = f; });
-
-          // Initial selection: what the admin saved; else fields that already
-          // have positions (older setups); else every usable column.
-          var usable = usableHeaders();
-          var saved = Array.isArray(cfg.SelectedFields) ? cfg.SelectedFields : null;
-          if (!saved || saved.length === 0) {
-            var positioned = (cfg.FieldPositions || []).map(function (f) { return f.field; });
-            saved = positioned.length ? positioned : usable;
-          }
-          state.selectedFields = usable.filter(function (f) { return saved.indexOf(f) !== -1; });
-          state.activeField = state.selectedFields[0] || null;
-          renderChips();
-
-          if (cfg.TemplateFileId) {
-            state.newFileId = cfg.TemplateFileId;
-            state.imgNaturalW = cfg.ImageWidth || 1200;
-            state.imgNaturalH = cfg.ImageHeight || 850;
-            google.script.run.withSuccessHandler(function (dataUrl) {
-              if (dataUrl) showTemplatePreview(dataUrl);
-            }).adminGetTemplateImageDataUrl(EVENT_ID, cfg.TemplateFileId);
-          }
-        })
-        .withFailureHandler(function (err) { setStatus('configStatus', err.message, true); })
-        .adminGetConfig(EVENT_ID);
-    }
-
+    // ---------- 3. email ----------
     function renderPlaceholderHint() {
       // Every column is a placeholder, except the tool's own bookkeeping
-      // ones (Email and Code stay useful). PortalLink is added by the tool.
+      // ones (Email and Code stay useful). CertificateName and PortalLink
+      // are added by the tool.
       var keep = { email: 1, code: 1 };
       var names = state.headers.filter(function (h) { return !h.system || keep[h.name.toLowerCase()]; })
         .map(function (h) { return h.name; });
-      if (names.indexOf('PortalLink') === -1) names.push('PortalLink');
+      ['CertificateName', 'PortalLink'].forEach(function (n) { if (names.indexOf(n) === -1) names.push(n); });
       document.getElementById('placeholderHint').innerHTML =
         'Placeholders you can use in the subject and body (taken from your sheet\'s columns): ' +
         names.map(function (n) { return '<code>{{' + escapeHtml(n) + '}}</code>'; }).join(' ') +
-        '. <b>PortalLink</b> is the participant\'s personal download link.';
+        '. <b>CertificateName</b> is this type\'s name and <b>PortalLink</b> is the participant\'s personal download link.';
     }
 
-    function saveConfig() {
-      var payload = {
-        ParticipantPortalUrl: document.getElementById('cfgPortalUrl').value.trim(),
-        EmailFromName: document.getElementById('cfgFromName').value.trim(),
-        ReplyToEmail: document.getElementById('cfgReplyTo').value.trim(),
-        DefaultEventName: document.getElementById('cfgEventName').value.trim(),
-        EmailSubject: document.getElementById('cfgSubject').value,
-        EmailBody: document.getElementById('cfgBody').value
-      };
-      setStatus('configStatus', 'Saving…', false);
+    function saveEmail() {
+      var w = W(), id = state.currentId;
+      setStatus('emailStatus', 'Saving…', false);
       google.script.run
-        .withSuccessHandler(function () { setStatus('configStatus', 'Saved.', false); })
-        .withFailureHandler(function (err) { setStatus('configStatus', err.message, true); })
-        .adminSetConfig(EVENT_ID, payload);
+        .withSuccessHandler(function () { setStatus('emailStatus', 'Saved.', false); })
+        .withFailureHandler(function (err) { setStatus('emailStatus', err.message, true); })
+        .adminSaveCert(EVENT_ID, id, { emailSubject: w.subject, emailBody: w.body });
     }
 
     // ---------- 2. template image + designer ----------
     function onTemplateFileChosen(e) {
       var file = e.target.files[0];
-      if (!file) return;
+      var w = W();
+      if (!file || !w) return;
       var reader = new FileReader();
       reader.onload = function () {
         var dataUrl = reader.result;
@@ -511,9 +699,12 @@
         setStatus('designStatusTop', 'Uploading…', false);
         google.script.run
           .withSuccessHandler(function (res) {
-            state.newFileId = res.fileId;
-            showTemplatePreview(dataUrl);
-            setStatus('designStatusTop', 'Uploaded. Drag the sample text into place, then click "Save design & positions".', false);
+            w.newFileId = res.fileId;
+            w.dataUrl = dataUrl;
+            if (W() === w) {
+              showTemplatePreview(w, dataUrl);
+              setStatus('designStatusTop', 'Uploaded. Drag the sample text into place, then click "Save design & positions".', false);
+            }
           })
           .withFailureHandler(function (err) { setStatus('designStatusTop', err.message, true); })
           .adminUploadTemplateImage(EVENT_ID, base64, file.name, file.type);
@@ -521,41 +712,44 @@
       reader.readAsDataURL(file);
     }
 
-    function showTemplatePreview(dataUrl) {
+    function showTemplatePreview(w, dataUrl) {
       var img = document.getElementById('posImg');
       img.onload = function () {
-        state.imgNaturalW = img.naturalWidth;
-        state.imgNaturalH = img.naturalHeight;
-        state.imageReady = true;
+        if (W() !== w) return;
+        w.imgW = img.naturalWidth;
+        w.imgH = img.naturalHeight;
+        w.imageReady = true;
         renderDesigner();
       };
       img.src = dataUrl;
     }
 
     function renderDesigner() {
-      var show = state.imageReady && state.selectedFields.length > 0;
+      var w = W();
+      var show = w.imageReady && w.selectedFields.length > 0;
       document.getElementById('designer').style.display = show ? 'grid' : 'none';
       document.getElementById('designPlaceholder').style.display = show ? 'none' : 'block';
       document.getElementById('savePositionsBtn').disabled = !show;
       if (!show) return;
-      state.selectedFields.forEach(ensurePosition);
+      w.selectedFields.forEach(ensurePosition);
       renderFieldList();
       renderMarkers();
       loadParamInputs();
     }
 
     function ensurePosition(fieldName) {
-      if (state.positions[fieldName]) {
-        var p = state.positions[fieldName];
+      var w = W();
+      if (w.positions[fieldName]) {
+        var p = w.positions[fieldName];
         // fill any style gaps from older saved designs
         Object.keys(DEFAULT_STYLE).forEach(function (k) { if (p[k] === undefined || p[k] === '') p[k] = DEFAULT_STYLE[k]; });
         return;
       }
-      var idx = state.selectedFields.indexOf(fieldName);
-      state.positions[fieldName] = {
+      var idx = w.selectedFields.indexOf(fieldName);
+      w.positions[fieldName] = {
         field: fieldName,
-        x: Math.round(state.imgNaturalW * 0.5),
-        y: Math.round(state.imgNaturalH * (0.3 + idx * 0.1)),
+        x: Math.round(w.imgW * 0.5),
+        y: Math.round(w.imgH * (0.3 + idx * 0.1)),
         fontSize: DEFAULT_STYLE.fontSize,
         color: DEFAULT_STYLE.color,
         fontFamily: DEFAULT_STYLE.fontFamily,
@@ -564,12 +758,13 @@
     }
 
     function renderFieldList() {
+      var w = W();
       var wrap = document.getElementById('fieldList');
       wrap.innerHTML = '';
-      state.selectedFields.forEach(function (f) {
+      w.selectedFields.forEach(function (f) {
         var b = document.createElement('button');
         b.type = 'button';
-        b.className = 'fieldbtn' + (f === state.activeField ? ' active' : '');
+        b.className = 'fieldbtn' + (f === w.activeField ? ' active' : '');
         b.textContent = f;
         b.addEventListener('click', function () { setActiveField(f); });
         wrap.appendChild(b);
@@ -577,7 +772,7 @@
     }
 
     function setActiveField(f) {
-      state.activeField = f;
+      W().activeField = f;
       renderFieldList();
       loadParamInputs();
       document.querySelectorAll('.marker').forEach(function (m) {
@@ -587,11 +782,12 @@
 
     // --- markers (sample text drawn in the chosen style) ---
     function renderMarkers() {
+      var w = W();
       var wrap = document.getElementById('markers');
       wrap.innerHTML = '';
-      state.selectedFields.forEach(function (fieldName) {
+      w.selectedFields.forEach(function (fieldName) {
         var marker = document.createElement('div');
-        marker.className = 'marker' + (fieldName === state.activeField ? ' active' : '');
+        marker.className = 'marker' + (fieldName === w.activeField ? ' active' : '');
         marker.textContent = fieldName;       // sample text = the column header
         marker.dataset.field = fieldName;
         styleMarker(marker);
@@ -602,11 +798,13 @@
 
     function imgScale() {
       var img = document.getElementById('posImg');
-      return state.imgNaturalW ? img.clientWidth / state.imgNaturalW : 1;
+      var w = W();
+      return w && w.imgW ? img.clientWidth / w.imgW : 1;
     }
 
     function styleMarker(marker) {
-      var p = state.positions[marker.dataset.field];
+      var w = W();
+      var p = w && w.positions[marker.dataset.field];
       if (!p) return;
       var scale = imgScale();
       marker.style.left = (p.x * scale) + 'px';
@@ -640,7 +838,7 @@
         var scale = imgScale();
         var xs = Math.max(0, Math.min(img.clientWidth, e.clientX - rect.left));
         var ys = Math.max(0, Math.min(img.clientHeight, e.clientY - rect.top));
-        var p = state.positions[marker.dataset.field];
+        var p = W().positions[marker.dataset.field];
         p.x = Math.round(xs / scale);
         p.y = Math.round(ys / scale);
         styleMarker(marker);
@@ -662,20 +860,24 @@
     }
 
     function loadParamInputs() {
-      var f = state.activeField;
-      var p = f && state.positions[f];
+      var w = W();
+      var f = w.activeField;
+      var p = f && w.positions[f];
       var box = document.getElementById('params');
       box.style.opacity = p ? '1' : '0.5';
       if (!p) return;
-      document.getElementById('paramsTitle').textContent = 'Style — ' + f;
+      document.getElementById('paramsTitle').textContent = 'Style: ' + f;
 
       var sel = document.getElementById('pFont');
+      // Drop a "(current)" option left over from another field or type.
+      Array.prototype.slice.call(sel.options).forEach(function (o) { if (o.dataset.legacy) sel.removeChild(o); });
       // Designs saved before the dropdown existed may hold e.g. "Arial":
-      // keep it selectable (as "legacy") rather than silently changing it.
+      // keep it selectable (as "current") rather than silently changing it.
       var hasOpt = Array.prototype.some.call(sel.options, function (o) { return o.value === p.fontFamily; });
       if (!hasOpt) {
         var o = document.createElement('option');
         o.value = p.fontFamily; o.textContent = p.fontFamily + ' (current)';
+        o.dataset.legacy = '1';
         sel.appendChild(o);
       }
       sel.value = p.fontFamily;
@@ -690,10 +892,11 @@
 
     function wireParamInputs() {
       function apply(prop, val) {
-        var p = state.positions[state.activeField];
+        var w = W();
+        var p = w && w.positions[w.activeField];
         if (!p) return;
         p[prop] = val;
-        var m = document.querySelector('.marker[data-field="' + CSS.escape(state.activeField) + '"]');
+        var m = document.querySelector('.marker[data-field="' + CSS.escape(w.activeField) + '"]');
         if (m) styleMarker(m);
       }
       document.getElementById('pFont').addEventListener('change', function (e) { apply('fontFamily', e.target.value); });
@@ -720,84 +923,102 @@
     }
 
     function savePositions() {
-      if (!state.newFileId) { setStatus('designStatus', 'Upload an image first.', true); return; }
-      var fieldPositions = state.selectedFields.map(function (f) { return state.positions[f]; });
+      var w = W(), id = state.currentId;
+      if (!w.newFileId) { setStatus('designStatus', 'Upload an image first.', true); return; }
+      var fieldPositions = w.selectedFields.map(function (f) { return w.positions[f]; });
       setStatus('designStatus', 'Saving…', false);
       google.script.run
-        .withSuccessHandler(function () { setStatus('designStatus', 'Saved.', false); })
+        .withSuccessHandler(function () {
+          w.cfg.templateFileId = w.newFileId;
+          setStatus('designStatus', 'Saved.', false);
+        })
         .withFailureHandler(function (err) { setStatus('designStatus', err.message, true); })
-        .adminSetConfig(EVENT_ID, {
-          TemplateFileId: state.newFileId,
-          ImageWidth: state.imgNaturalW,
-          ImageHeight: state.imgNaturalH,
-          SelectedFields: state.selectedFields,
-          FieldPositions: fieldPositions
+        .adminSaveCert(EVENT_ID, id, {
+          templateFileId: w.newFileId,
+          imageWidth: w.imgW,
+          imageHeight: w.imgH,
+          selectedFields: w.selectedFields,
+          fieldPositions: fieldPositions
         });
     }
 
-    // ---------- 4. participants ----------
-    function loadParticipants() {
-      setStatus('participantsStatus', 'Loading…', false);
+    // ---------- 4. recipients ----------
+    // keepMessage: refresh the table without replacing the message already
+    // shown (used after sending emails, so the result stays visible).
+    function loadParticipants(keepMessage) {
+      var id = state.currentId;
+      if (!keepMessage) setStatus('participantsStatus', 'Loading…', false);
       google.script.run
         .withSuccessHandler(function (rows) {
+          if (state.currentId !== id) return;   // the admin moved to another type
           state.participants = rows;
           renderParticipants();
-          setStatus('participantsStatus', rows.length + ' participant(s) loaded.', false);
+          if (!keepMessage) setStatus('participantsStatus', rows.length + ' participant(s) loaded.', false);
         })
-        .withFailureHandler(function (err) { setStatus('participantsStatus', err.message, true); })
-        .adminGetParticipants(EVENT_ID);
+        .withFailureHandler(function (err) {
+          if (state.currentId === id) setStatus('participantsStatus', err.message, true);
+        })
+        .adminGetParticipants(EVENT_ID, id);
     }
 
     function updateSelectedCount() {
-      var n = state.participants.filter(function (p) { return p.SendEmail !== false; }).length;
-      document.getElementById('selectedCount').textContent = n + ' of ' + state.participants.length + ' selected';
+      var n = state.participants.filter(function (p) { return p._issue; }).length;
+      document.getElementById('selectedCount').textContent = n + ' of ' + state.participants.length + ' ticked';
     }
 
-    function setAllSend(value) {
+    function setAllFlags(value) {
       if (!state.participants.length) return;
+      var id = state.currentId;
       var rows = state.participants.map(function (p) { return p.rowIndex; });
-      state.participants.forEach(function (p) { p.SendEmail = value; });
+      state.participants.forEach(function (p) { p._issue = value; });
       document.querySelectorAll('#participantsBody input[type=checkbox]').forEach(function (cb) { cb.checked = value; });
       updateSelectedCount();
       google.script.run
-        .withSuccessHandler(function () { setStatus('participantsStatus', (value ? 'Selected' : 'Cleared') + ' all ' + rows.length + ' row(s).', false); })
-        .withFailureHandler(function (err) { setStatus('participantsStatus', err.message, true); loadParticipants(); })
-        .adminUpdateSendFlags(EVENT_ID, rows, value);
+        .withSuccessHandler(function () {
+          if (state.currentId === id) setStatus('participantsStatus', (value ? 'Ticked' : 'Cleared') + ' all ' + rows.length + ' row(s).', false);
+        })
+        .withFailureHandler(function (err) {
+          if (state.currentId === id) { setStatus('participantsStatus', err.message, true); loadParticipants(); }
+        })
+        .adminSetFlags(EVENT_ID, id, rows, value);
     }
 
     function renderParticipants() {
-      // Build columns dynamically: Send? + every column except the ones
-      // already shown with special rendering (EmailStatus, Downloaded are
-      // pilled) - Code is always shown too.
-      var hidden = { rowIndex: 1, SendEmail: 1, EmailStatus: 1, Downloaded: 1 };
+      // Columns are built from the sheet itself: every data column except
+      // the tool's own flag and status columns, which are shown separately.
       var cols = [];
       if (state.participants.length > 0) {
         Object.keys(state.participants[0]).forEach(function (k) {
-          if (!hidden[k]) cols.push(k);
+          if (HIDDEN_COLUMNS[k] || k.charAt(0) === '_' || /^certify\./i.test(k)) return;
+          cols.push(k);
         });
       }
       var headRow = document.querySelector('#participantsHead tr');
-      headRow.innerHTML = '<th>Send?</th>' + cols.map(function (c) { return '<th>' + escapeHtml(c) + '</th>'; }).join('') +
+      headRow.innerHTML = '<th>Issue?</th>' + cols.map(function (c) { return '<th>' + escapeHtml(c) + '</th>'; }).join('') +
         '<th>Email status</th><th>Downloaded</th>';
 
       var body = document.getElementById('participantsBody');
       body.innerHTML = '';
       state.participants.forEach(function (p) {
         var tr = document.createElement('tr');
-        var checked = p.SendEmail !== false;
-        var cells = '<td><input type="checkbox" ' + (checked ? 'checked' : '') + ' data-row="' + p.rowIndex + '"></td>';
+        var cells = '<td><input type="checkbox" ' + (p._issue ? 'checked' : '') + ' data-row="' + p.rowIndex + '"></td>';
         cols.forEach(function (c) { cells += '<td>' + escapeHtml(p[c]) + '</td>'; });
-        cells += '<td>' + (p.EmailStatus === 'Sent' ? '<span class="pill sent">Sent</span>' : '<span class="pill pending">' + escapeHtml(p.EmailStatus || 'Pending') + '</span>') + '</td>';
-        cells += '<td>' + (p.Downloaded ? '<span class="pill yes">Yes</span>' : '') + '</td>';
+        cells += '<td>' + (p._emailStatus === 'Sent'
+          ? '<span class="pill sent" title="' + escapeHtml(p._sentDate) + '">Sent</span>'
+          : '<span class="pill pending">Pending</span>') + '</td>';
+        cells += '<td>' + (p._downloaded ? '<span class="pill yes">Yes</span>' : '') + '</td>';
         tr.innerHTML = cells;
         body.appendChild(tr);
       });
       body.querySelectorAll('input[type=checkbox]').forEach(function (cb) {
         cb.addEventListener('change', function () {
+          var id = state.currentId;
           var row = parseInt(cb.dataset.row, 10);
-          state.participants.forEach(function (p) { if (p.rowIndex === row) p.SendEmail = cb.checked; });
+          state.participants.forEach(function (p) { if (p.rowIndex === row) p._issue = cb.checked; });
           updateSelectedCount();
-          google.script.run.adminUpdateSendFlag(EVENT_ID, row, cb.checked);
+          google.script.run
+            .withFailureHandler(function (err) { setStatus('participantsStatus', err.message, true); })
+            .adminSetFlags(EVENT_ID, id, [row], cb.checked);
         });
       });
       updateSelectedCount();
@@ -815,17 +1036,21 @@
     }
 
     function sendEmails() {
-      if (!confirm('Send certificate emails now to all checked participants who have not already received one?')) return;
+      var w = W(), id = state.currentId;
+      if (!confirm('Send the "' + w.cfg.label + '" certificate email now to every ticked person who has not already received it?')) return;
       setStatus('participantsStatus', 'Sending…', false);
       google.script.run
         .withSuccessHandler(function (res) {
-          var msg = 'Sent: ' + res.sent + ', skipped: ' + res.skipped + '.';
+          var msg = 'Sent: ' + res.sent + '. Already sent earlier: ' + res.alreadySent + '. Not ticked: ' + res.notSelected + '.';
+          if (res.noCode) msg += ' Skipped, no code or email yet: ' + res.noCode + ' (use "Generate codes for all").';
+          if (res.stoppedEarly) msg += ' Stopped because today\'s email limit was reached; run it again tomorrow to send the rest.';
           if (res.errors && res.errors.length) msg += ' Errors: ' + res.errors.join('; ');
-          setStatus('participantsStatus', msg, res.errors && res.errors.length > 0);
-          loadParticipants();
+          var bad = (res.errors && res.errors.length > 0) || res.stoppedEarly || res.noCode > 0;
+          if (state.currentId === id) setStatus('participantsStatus', msg, bad);
+          if (state.currentId === id) loadParticipants(true);
         })
         .withFailureHandler(function (err) { setStatus('participantsStatus', err.message, true); })
-        .adminSendEmails(EVENT_ID);
+        .adminSendEmails(EVENT_ID, id);
     }
   </script>
 </body>

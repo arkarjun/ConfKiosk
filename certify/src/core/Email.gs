@@ -1,9 +1,10 @@
 /**
- * Email.gs — subject/body templating + batch sending.
+ * Email.gs - subject/body templating and batch sending, per certificate
+ * type.
  */
 
 /** Replace {{Placeholder}} tokens. A placeholder is any text between the
- *  braces - including spaces, so a column called "Team Name" works as
+ *  braces, including spaces, so a column called "Team Name" works as
  *  {{Team Name}}. Matching is exact first, then case-insensitive. Unknown
  *  placeholders are left as-is so a typo is easy to spot in a test send. */
 function fillTemplate_(tpl, ctx) {
@@ -16,78 +17,66 @@ function fillTemplate_(tpl, ctx) {
   });
 }
 
-/** Cell value -> text for email placeholders (dates become "12 November 2026"). */
-function cellToText_(v) {
-  if (v === null || v === undefined) return '';
-  if (Object.prototype.toString.call(v) === '[object Date]') {
-    return Utilities.formatDate(v, Session.getScriptTimeZone(), 'd MMMM yyyy');
-  }
-  return v.toString();
-}
+/** Email every participant who is due this certificate and has not been
+ *  emailed it yet. Safe to run again: anyone already marked Sent for this
+ *  certificate is skipped, so a run cut short by Google's time or daily
+ *  email limits can simply be repeated. */
+function sendCertificateEmails_(ctx, certId) {
+  var raw = getConfigMap_(ctx.ss);
+  var settings = readSettings_(raw);
+  var cert = requireCert_(raw, certId);
 
-function sendCertificateEmails_(ctx, portalBaseUrl) {
+  if (!settings.portalUrl) {
+    throw new Error('Set the Participant Portal URL under Event settings before sending emails.');
+  }
+
   var sheet = getSheetOrThrow_(ctx.ss, SHEET_PARTICIPANTS);
   var map = requireParticipantHeaders_(sheet);
-  var config = getConfig_(ctx.ss);
-
-  if (!portalBaseUrl) {
-    throw new Error('Set "ParticipantPortalUrl" in Config (Admin panel > Settings) before sending emails.');
-  }
-
+  ensureCertColumn_(ctx, cert.id);
+  map = getHeaderMap_(sheet);
+  var flagCol = findCol_(map, certColumn_(cert.id));
   var data = getAllDataRows_(sheet);
-  var subjectTpl = config.EmailSubject || 'Your certificate for {{EventName}}';
-  var bodyTpl = config.EmailBody ||
-    'Hi {{Name}},\n\nThank you for taking part in {{EventName}}.\n' +
-    'You can download your certificate here:\n{{PortalLink}}\n\n' +
-    'If asked, your access code is: {{Code}}\n\nRegards';
+  var issued = readIssued_(ctx.ss);
 
-  var mailOpts = {};
-  if (config.EmailFromName) mailOpts.name = config.EmailFromName;
-  if (config.ReplyToEmail) mailOpts.replyTo = config.ReplyToEmail;
-
-  var sent = 0, skipped = 0, errors = [];
+  var quota = MailApp.getRemainingDailyQuota();
+  var result = { sent: 0, alreadySent: 0, notSelected: 0, noCode: 0, errors: [], stoppedEarly: false };
 
   for (var i = 0; i < data.length; i++) {
-    var rowNum = i + 2;
-    var email = data[i][map['Email']];
-    var code = data[i][map['Code']];
-    var sendFlag = data[i][map['SendEmail']];
-    var status = data[i][map['EmailStatus']];
+    var row = data[i];
+    var email = (row[map['Email']] || '').toString().trim();
+    var code = (row[map['Code']] || '').toString().trim();
+    if (!email && !row[map['Name']]) continue; // blank row
 
-    if (!email || !code) { skipped++; continue; }
-    if (sendFlag === false) { skipped++; continue; }
-    if (status === 'Sent') { skipped++; continue; }
+    if (!isTruthyFlag_(row[flagCol])) { result.notSelected++; continue; }
+    var rec = issued[issuedKey_(cert.id, email)];
+    if (rec && rec.emailStatus === 'Sent') { result.alreadySent++; continue; }
+    if (!email || !code) { result.noCode++; continue; }
 
-    var link = portalBaseUrl + (portalBaseUrl.indexOf('?') === -1 ? '?' : '&') +
-      'email=' + encodeURIComponent(email) + '&code=' + encodeURIComponent(code);
-    if (ctx.eventId) link += '&event=' + encodeURIComponent(ctx.eventId);
+    if (result.sent >= quota) { result.stoppedEarly = true; break; }
 
-    // Every column in the Participants tab is available as a {{Header}}
-    // placeholder - nothing is hardcoded. PortalLink is added on top.
+    // Every column in the Participants tab is a {{Header}} placeholder.
+    // CertificateName and PortalLink are added on top.
     var mctx = {};
-    Object.keys(map).forEach(function (header) {
-      mctx[header] = cellToText_(data[i][map[header]]);
-    });
-    if (!mctx.EventName && config.DefaultEventName) mctx.EventName = config.DefaultEventName;
-    mctx.PortalLink = link;
+    Object.keys(map).forEach(function (header) { mctx[header] = cellToText_(row[map[header]]); });
+    if (!mctx.EventName && settings.eventName) mctx.EventName = settings.eventName;
+    mctx.CertificateName = cert.label;
+    mctx.PortalLink = buildPortalLink_(settings.portalUrl, cert.id, email, code, ctx.eventId);
 
-    var subject = fillTemplate_(subjectTpl, mctx);
-    var body = fillTemplate_(bodyTpl, mctx);
+    var subject = fillTemplate_(cert.emailSubject, mctx);
+    var body = fillTemplate_(cert.emailBody, mctx);
 
     try {
-      var opts = { subject: subject, body: body };
-      if (mailOpts.name) opts.name = mailOpts.name;
-      if (mailOpts.replyTo) opts.replyTo = mailOpts.replyTo;
+      var opts = {};
+      if (settings.emailFromName) opts.name = settings.emailFromName;
+      if (settings.replyToEmail) opts.replyTo = settings.replyToEmail;
       MailApp.sendEmail(email, subject, body, opts);
-      sheet.getRange(rowNum, map['EmailStatus'] + 1).setValue('Sent');
-      sheet.getRange(rowNum, map['SentDate'] + 1).setValue(new Date());
-      sent++;
+      recordSent_(ctx.ss, cert.id, email);
+      result.sent++;
     } catch (err) {
-      errors.push(email + ': ' + err.message);
-      skipped++;
+      result.errors.push(email + ': ' + err.message);
     }
   }
-  return { sent: sent, skipped: skipped, errors: errors };
+  return result;
 }
 
 if (typeof module !== 'undefined') {
