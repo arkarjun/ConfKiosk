@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- Fonts offered in the Admin panel's design dropdown. Keep this list in sync with AdminPanel.html. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chilanka&family=Inter:wght@400&family=Merriweather:wght@400&display=swap" rel="stylesheet">
+  <?!= includeFile_('kernel/ui/Styles'); ?>
+  <style>
+    /* Certify-portal-specific additions only - shared tokens and base
+       components (body, main, .card, .field, label, input, .hint etc.)
+       are in kernel/ui/Styles.html above. This is a narrower, centred
+       lookup form, with its own plain/solid full-width buttons. */
+    .wrap { max-width: 720px; }
+    h1 { font-size: 20px; margin: 0 0 6px; text-align: center; }
+    .sub { color: var(--muted); font-size: 13px; text-align: center; margin-bottom: 20px; }
+    button {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border: 1px solid var(--accent);
+      font-weight: 600;
+      width: 100%;
+    }
+    button:hover { background: var(--accent-hover, #185a49); border-color: var(--accent-hover, #185a49); }
+    button.secondary { background: var(--card); color: var(--ink); border: 1px solid var(--line); margin-top: 8px; }
+    button.secondary:hover { background: var(--bg); }
+    .error { color: var(--error); font-size: 13px; margin-top: 10px; text-align: center; }
+    #certCanvas { max-width: 100%; border: 1px solid var(--line); border-radius: 6px; display: block; margin: 0 auto; }
+    .btnrow { display: flex; gap: 10px; margin-top: 16px; }
+    .spinner {
+      display: inline-block; width: 14px; height: 14px;
+      border: 2px solid #fff; border-top-color: transparent;
+      border-radius: 50%; animation: spin 0.7s linear infinite;
+      margin-right: 8px; vertical-align: -2px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #resultArea { display: none; text-align: center; }
+    #chooseArea { display: none; }
+    #chooseArea h2 { font-size: 16px; margin: 0 0 4px; }
+    #chooseArea .hello { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+    #chooseArea button { margin-bottom: 8px; }
+    #formArea.hidden { display: none; }
+  </style>
+</head>
+<body>
+  <?!= kernelNavBar_('certify'); ?>
+  <main class="wrap">
+    <h1>Download Your Certificate</h1>
+    <div class="sub">Enter the email and code from your invitation to get your certificate.</div>
+
+    <div class="card" id="formArea">
+      <div class="field">
+        <label>Email</label>
+        <input type="email" id="emailInput" value="<?= prefillEmail ?>" placeholder="you@example.com">
+      </div>
+      <div class="field">
+        <label>Code</label>
+        <input type="text" id="codeInput" value="<?= prefillCode ?>" placeholder="e.g. A3F9K2" style="text-transform:uppercase;">
+      </div>
+      <button id="submitBtn">Get My Certificate</button>
+      <div class="error" id="formError"></div>
+    </div>
+
+    <div class="card" id="chooseArea">
+      <h2>Choose a certificate</h2>
+      <div class="hello" id="helloText"></div>
+      <div id="chooseList"></div>
+      <div class="error" id="chooseError"></div>
+      <button id="chooseBackBtn" class="secondary">Use a different email or code</button>
+    </div>
+
+    <div class="card" id="resultArea">
+      <canvas id="certCanvas"></canvas>
+      <div class="btnrow">
+        <button id="downloadPngBtn">Download as Image (PNG)</button>
+        <button id="downloadPdfBtn" class="secondary">Download as PDF</button>
+      </div>
+      <div class="error" id="resultError"></div>
+      <button id="startOverBtn" class="secondary" style="margin-top:10px;">Back</button>
+    </div>
+  </main>
+  <?!= kernelFooter_(); ?>
+
+  <script>
+    // Set from the emailed link (?cert=...) so it opens that certificate directly.
+    var PREFILL_CERT = <?!= JSON.stringify(prefillCert || '').replace(/</g, '\\u003c') ?>;
+    var currentEmail = '', currentCode = '', currentCertId = '', currentCerts = [];
+
+    function setError(elId, msg) {
+      document.getElementById(elId).textContent = msg || '';
+    }
+
+    document.getElementById('submitBtn').addEventListener('click', submitLookup);
+    document.getElementById('codeInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') submitLookup();
+    });
+    document.getElementById('emailInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') submitLookup();
+    });
+    document.getElementById('downloadPngBtn').addEventListener('click', downloadPng);
+    document.getElementById('downloadPdfBtn').addEventListener('click', downloadPdf);
+    document.getElementById('startOverBtn').addEventListener('click', function () {
+      document.getElementById('resultArea').style.display = 'none';
+      setError('resultError', '');
+      // With several certificates, go back to the list; otherwise to the form.
+      if (currentCerts.length > 1) showChooser(); else showForm();
+    });
+    document.getElementById('chooseBackBtn').addEventListener('click', showForm);
+
+    function showForm() {
+      document.getElementById('chooseArea').style.display = 'none';
+      document.getElementById('resultArea').style.display = 'none';
+      document.getElementById('formArea').classList.remove('hidden');
+    }
+
+    function showChooser() {
+      document.getElementById('formArea').classList.add('hidden');
+      document.getElementById('resultArea').style.display = 'none';
+      document.getElementById('chooseArea').style.display = 'block';
+      setError('chooseError', '');
+    }
+
+    // Auto-submit if both fields were prefilled from the emailed link.
+    window.onload = function () {
+      var e = document.getElementById('emailInput').value.trim();
+      var c = document.getElementById('codeInput').value.trim();
+      if (e && c) submitLookup();
+    };
+
+    function setSubmitting(on) {
+      var btn = document.getElementById('submitBtn');
+      btn.disabled = on;
+      if (on) btn.innerHTML = '<span class="spinner"></span>Checking…';
+      else btn.textContent = 'Get My Certificate';
+    }
+
+    // Step 1: check the email and code, and find which certificates are due.
+    function submitLookup() {
+      var email = document.getElementById('emailInput').value.trim();
+      var code = document.getElementById('codeInput').value.trim();
+      setError('formError', '');
+      if (!email || !code) {
+        setError('formError', 'Please enter both your email and code.');
+        return;
+      }
+      setSubmitting(true);
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (!res.ok) {
+            setSubmitting(false);
+            setError('formError', res.error || 'Something went wrong.');
+            return;
+          }
+          currentEmail = email;
+          currentCode = code;
+          currentCerts = res.certs || [];
+          var ids = currentCerts.map(function (c) { return c.id; });
+          if (PREFILL_CERT && ids.indexOf(PREFILL_CERT) !== -1) {
+            loadCertificate(PREFILL_CERT, true);
+          } else if (currentCerts.length === 1) {
+            loadCertificate(currentCerts[0].id, true);
+          } else {
+            setSubmitting(false);
+            renderChooser(res);
+            showChooser();
+          }
+          PREFILL_CERT = ''; // the link only applies to the first lookup
+        })
+        .withFailureHandler(function (err) {
+          setSubmitting(false);
+          setError('formError', err.message || 'Something went wrong.');
+        })
+        .certifyParticipantListCerts(email, code);
+    }
+
+    function renderChooser(res) {
+      document.getElementById('helloText').textContent =
+        (res.name ? 'Hello ' + res.name + '. ' : '') + 'You have ' + currentCerts.length + ' certificates.';
+      var list = document.getElementById('chooseList');
+      list.innerHTML = '';
+      currentCerts.forEach(function (c) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = c.label;
+        b.addEventListener('click', function () { loadCertificate(c.id, false); });
+        list.appendChild(b);
+      });
+    }
+
+    // Step 2: fetch and draw one certificate.
+    function loadCertificate(certId, fromForm) {
+      setError('chooseError', '');
+      if (!fromForm) {
+        var buttons = document.querySelectorAll('#chooseList button');
+        buttons.forEach(function (b) { b.disabled = true; });
+      }
+      google.script.run
+        .withSuccessHandler(function (res) {
+          setSubmitting(false);
+          document.querySelectorAll('#chooseList button').forEach(function (b) { b.disabled = false; });
+          if (!res.ok) {
+            if (fromForm) { showForm(); setError('formError', res.error || 'Something went wrong.'); }
+            else setError('chooseError', res.error || 'Something went wrong.');
+            return;
+          }
+          currentCertId = res.certId;
+          document.getElementById('chooseArea').style.display = 'none';
+          renderCertificate(res);
+        })
+        .withFailureHandler(function (err) {
+          setSubmitting(false);
+          document.querySelectorAll('#chooseList button').forEach(function (b) { b.disabled = false; });
+          if (fromForm) { showForm(); setError('formError', err.message || 'Something went wrong.'); }
+          else setError('chooseError', err.message || 'Something went wrong.');
+        })
+        .certifyParticipantGetCertData(currentEmail, currentCode, certId);
+    }
+
+    function renderCertificate(res) {
+      var canvas = document.getElementById('certCanvas');
+      canvas.width = res.imageWidth;
+      canvas.height = res.imageHeight;
+      var ctx = canvas.getContext('2d');
+      var img = new Image();
+      img.onload = function () {
+        // Web fonts must be loaded before they can be drawn on a canvas,
+        // otherwise the text silently falls back to a default font.
+        var fields = res.fields || [];
+        var loads = fields.map(function (f) {
+          return document.fonts && document.fonts.load
+            ? document.fonts.load(fontShorthand(f), f.text || '').catch(function () {})
+            : Promise.resolve();
+        });
+        Promise.all(loads).then(function () {
+          ctx.drawImage(img, 0, 0, res.imageWidth, res.imageHeight);
+          fields.forEach(function (f) {
+            ctx.font = fontShorthand(f);
+            ctx.fillStyle = f.color || '#000000';
+            ctx.textAlign = f.align || 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(f.text || '', f.x, f.y);
+          });
+          document.getElementById('formArea').classList.add('hidden');
+          document.getElementById('resultArea').style.display = 'block';
+        });
+      };
+      img.src = res.imageDataUrl;
+    }
+
+    // CSS font shorthand for a field, quoting the family name and adding
+    // a generic fallback (so "Playfair Display"-style names are safe).
+    function fontShorthand(f) {
+      var fam = (f.fontFamily || 'Arial').replace(/["']/g, '');
+      return (f.fontSize || 32) + 'px "' + fam + '", sans-serif';
+    }
+
+    function downloadPng() {
+      var canvas = document.getElementById('certCanvas');
+      var link = document.createElement('a');
+      link.download = 'certificate-' + (currentCertId || 'certificate') + '.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      confirmDownload();
+    }
+
+    function downloadPdf() {
+      try {
+        var canvas = document.getElementById('certCanvas');
+        var jsPDF = window.jspdf.jsPDF;
+        var orientation = canvas.width >= canvas.height ? 'landscape' : 'portrait';
+        var pdf = new jsPDF({ orientation: orientation, unit: 'px', format: [canvas.width, canvas.height] });
+        var imgData = canvas.toDataURL('image/png');
+        pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+        pdf.save('certificate-' + (currentCertId || 'certificate') + '.pdf');
+        confirmDownload();
+      } catch (err) {
+        setError('resultError', 'Could not create PDF in this browser. Please use "Download as Image" instead.');
+      }
+    }
+
+    function confirmDownload() {
+      google.script.run.certifyParticipantConfirmDownload(currentEmail, currentCode, currentCertId);
+    }
+  </script>
+</body>
+</html>

@@ -1,30 +1,39 @@
 # ConfKiosk
 
 A low-tech, modular toolkit for running a conference without an IT
-team. Built on Google Apps Script — each module is a standalone
-script project that self-provisions its own Google Sheet (not bound
-to it), so distributing a module is just Drive's "Make a copy," and
-Sheet-editor access stays separate from script/secrets access.
+team. Built on Google Apps Script, aimed at events under ~200
+registrants where standing up Salesforce- or Eventbrite-grade
+infrastructure isn't worth it, but a spreadsheet alone isn't enough
+either.
 
-Aimed at events under ~200 registrants where standing up Salesforce-
-or Eventbrite-grade infrastructure isn't worth it, but a spreadsheet
-alone isn't enough either.
+Read [`CONTEXT.md`](./CONTEXT.md) first - it explains how the project
+fits together, including the move (2026-12-11) from four independent
+standalone scripts to one combined project with standalone builds
+generated from it.
 
-## Modules
+## Where things live
 
-Each module works on its own — copy just the one you need — but
-they're designed to hand off to each other (e.g. an accepted CFP
-submission in Talks can mint a speaker's comp code for Tickets).
+- [`ConfKiosk-All-in-One/`](./ConfKiosk-All-in-One) - the combined
+  project: one kernel, one shared Sheet, every module ported in so
+  far (Certify, Pulse, Tickets). Build and change modules here.
+- [`ConfKiosk-Modular/`](./ConfKiosk-Modular) - a standalone
+  single-module build of each module, **generated** from
+  `ConfKiosk-All-in-One/` by its `scripts/derive-modular.js` rather
+  than hand-maintained. Copy just one module from here if you don't
+  need the rest - never hand-edit anything under a module's own
+  folder there, or the edit is lost the next time someone re-derives
+  it.
 
 | Module | What it does | Status |
 |---|---|---|
-| [**Talks**](./talks) | Collect and manage CFP submissions | Not started |
-| [**Tickets**](./tickets) | Register attendees and manage check-in | Built, in testing (code lands here once testing is done) |
-| [**Certify**](./certify) | Generate certificates | Built |
-| [**Pulse**](./pulse) | Collect post-event/session feedback from attendees | Not started |
+| **Talks** | Collect and manage CFP submissions | Not started |
+| **Tickets** | Register attendees, coupons, confirmation email + QR/check-in code, manual check-in | Ported into the combined project |
+| **Certify** | Generate certificates, several types per event, each with its own design, email and recipients | Ported into the combined project |
+| **Pulse** | Collect post-event/session feedback from attendees | Ported into the combined project |
 
-See each module's own README for setup and details.
+Nothing above is tested on real Apps Script yet - see `CONTEXT.md`'s
+Known issues for the detail.
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT - see [LICENSE](./LICENSE).

@@ -1,64 +1,108 @@
-# ConfKiosk — cross-module context
+# ConfKiosk - cross-module context
 
-Read this before working on any single module (Talks, Tickets,
-Certify, Pulse) in its own session. It's the one place that explains
-how the four fit together, so a session that only has one module's
-folder open still knows what the others look like and where they'll
-eventually connect. Each module also has its own README with its own
-setup/technical detail — read that too, this doc is the glue between
-them, not a replacement.
+Read this before working on ConfKiosk in any session. It is the one
+place that explains how the project fits together: the combined
+project, the modules within it, and the standalone builds derived from
+it. The combined project also has its own docs - read
+`ConfKiosk-All-in-One/README.md` and `ConfKiosk-All-in-One/docs/
+ARCHITECTURE.md` too, this file is the higher-level glue, not a
+replacement.
 
 If something here goes stale (a module's status changes, an interface
-changes), update this file as part of that change, so the next
-session that reads it isn't working from outdated assumptions.
+changes), update this file as part of that change, so the next session
+that reads it isn't working from outdated assumptions.
 
 ## What ConfKiosk is
 
 A low-tech, modular toolkit for running a conference without an IT
 team, aimed at events under ~200 registrants. Built on Google Apps
-Script. Each module is a **standalone** script project — not bound to
-a Sheet — that provisions its own Sheet on first run and keeps the
-Sheet's ID in that script's Script Properties. That keeps "who can
-edit event data" (Sheet editors) separate from "who can see the code
-and secrets" (script editors), and it means distributing a module is
-just Drive's "Make a copy."
+Script, on top of one shared event Sheet.
 
-## The four modules
+**As of 2026-12-11, the project moved from four independent standalone
+scripts to one combined project with standalone builds derived from
+it**, rather than hand-maintained separately. See "Repo structure"
+below for where everything now lives, and
+`ConfKiosk-All-in-One/docs/ARCHITECTURE.md` for the full reasoning
+(why a kernel, the module seams, tab/Config-key/function prefixing,
+admin identity). The architecture summary further down in this file is
+historical context for how the four modules independently converged
+on the same shape before they were combined; it still describes what
+every module actually does, just not how the code is laid out any
+more.
+
+## Repo structure
+
+```
+ConfKiosk/                         (repo root - this file, LICENSE)
+  ConfKiosk-All-in-One/            the combined Apps Script project -
+                                    one kernel, one Sheet, every ported
+                                    module. Read its own README and
+                                    docs/ARCHITECTURE.md first for any
+                                    work here.
+  ConfKiosk-Modular/
+    certify/  pulse/  tickets/     standalone single-module builds,
+                                    GENERATED from ConfKiosk-All-in-One
+                                    by its scripts/derive-modular.js -
+                                    never hand-edit a file under one of
+                                    these; change the source in
+                                    ConfKiosk-All-in-One/ and re-derive
+                                    instead, or the change is silently
+                                    overwritten next time someone
+                                    re-derives it. talks/ will appear
+                                    here too once Talks is built.
+```
+
+`talks/`, `tickets/`, `certify/`, `pulse/` as independent top-level
+folders (the pre-2026-12-11 layout) and, outside the repo entirely,
+`registration-app/`, `Claude outputs/` and
+`Conf-Register System Design.pdf` are retired once the combined
+project and its derived modular builds pass tests equivalent to what
+existed before (see the project decision doc,
+`claude/combined-build-plan.md`, on claude.ai, for the retirement
+step's exact status - it is a separate, explicitly gated step, not yet
+done at the time of this rewrite).
+
+## The modules
 
 | Module | Scope | Status |
 |---|---|---|
-| **Talks** (`talks/`) | Collect and manage CFP submissions | Not started |
-| **Tickets** (`tickets/`) | Register attendees, coupons, confirmation email + QR/check-in code, manual check-in | Pushed (`318a4cb`) still has the admin/check-in auth bug (see Known issues). Fixed in the local `registration-app/` working copy on 2026-12-11 — tested with a Node harness, not yet re-synced/pushed to `tickets/`. The combined build should port from the fixed working copy, not from `318a4cb` |
-| **Certify** (`certify/`) | Generate certificates, client-rendered. Several certificate types per event (Participation, Talk, Volunteer, ...), each with its own design, email and recipients | **v0.3.0** pushed (`92b21a1`, tag `certify-v0.3.0`). Unit-tested; not yet tested on real Apps Script |
-| **Pulse** (`pulse/`) | Collect post-event/session feedback from attendees | v1 pushed (`2ce42a7`), not yet tested in a real Google account |
+| **Talks** | Collect and manage CFP submissions | Not started. Deprioritised during the 2026-12-11 combined build; see Tickets' cross-module interface note below for what it needs to call once built |
+| **Tickets** | Register attendees, coupons, confirmation email + QR/check-in code, manual check-in | Ported into the combined project 2026-12-11. Check-in now uses a shared PIN rather than Google sign-in (see "Admin and check-in identity" below). See `ConfKiosk-All-in-One/docs/tickets.md` |
+| **Certify** | Generate certificates, client-rendered. Several certificate types per event (Participation, Talk, Volunteer, ...), each with its own design, email and recipients | Ported into the combined project 2026-12-11. The per-certificate-type recipient-source feature (reading another module's attendee list) is still deferred - see `ConfKiosk-All-in-One/docs/certify.md` |
+| **Pulse** | Collect post-event/session feedback from attendees | Ported into the combined project 2026-12-11. See `ConfKiosk-All-in-One/docs/pulse.md` |
 
-Status last updated 2026-12-11 (Tickets auth fix added same day, see above).
+None of the above is tested on real Apps Script yet - every module's
+Node test suite passes, but nothing here has been run from the Apps
+Script editor or a live deployment. Treat every module, and the kernel
+itself, as unverified in that sense until someone runs `setupEverything`
+on a real Google account and exercises each page.
 
-## Conventions every module has converged on so far
+## Conventions every module has converged on
 
-Tickets and Certify were built independently but landed on the same
-shape, worth keeping deliberate for Talks and Pulse too:
+Every module (and now the kernel, for the shared parts) follows this
+shape:
 
-- **Self-provisioning, standalone script** — `setupEverything`-style
-  function creates the Sheet, stores its ID in Script Properties, safe
-  to re-run.
-- **Admins tab** gates any admin/staff page — checked by email against
-  that tab, sheet owner is always an implicit admin so no one can lock
-  themselves out.
-- **Config tab** holds organizer-editable settings (event name, sender
-  name, customizable email copy) rather than anything hardcoded, with
+- **Self-provisioning**: a `setupEverything`-style function creates the
+  Sheet (or, for the combined project, ensures the one shared Sheet's
+  tabs exist), safe to re-run, never overwriting an organiser's data.
+- **Admins tab** gates any admin/staff page - checked by email against
+  that tab; the sheet owner is always an implicit admin so no one can
+  lock themselves out.
+- **Config tab** holds organiser-editable settings (event name, sender
+  name, customisable email copy) rather than anything hardcoded, with
   `{{token}}`-style substitution where free text gets inserted into
   emails or pages.
 - **ReadMe tab**, generated at setup, explains every tab/column in
-  plain language — the sheet is meant to be usable without opening the
+  plain language - the sheet is meant to be usable without opening the
   code.
-- **Log tab** — append-only audit trail of what the app did, for
+- **Log tab** - append-only audit trail of what the app did, for
   tracing disputes later.
 - **LockService** around any read-modify-write on shared state (coupon
   counts, registration rows) so concurrent submissions don't race.
 
-**Security rules** (from the 2026-12-11 review of Tickets, Pulse and
-Certify; every module and the combined build must follow them):
+## Security rules
+
+Every module, and the kernel, follows these:
 
 - Any top-level function whose name does not end in `_` can be called
   by anyone on any deployment through `google.script.run`, whatever
@@ -68,207 +112,168 @@ Certify; every module and the combined build must follow them):
 - Identify the caller only with `Session.getActiveUser().getEmail()`,
   never `getEffectiveUser()` (always the deployer when the app runs as
   the deployer). Empty means deny.
-- Never accept the actor's email from the browser. `requireAdmin_()`
-  works out the email, checks Admins (the owner is always allowed) and
-  returns it; that returned email is what gets logged.
-- Setup functions (`setupEverything`, `setupPulse`,
-  `setupSetRegistrySheetId` and the like) refuse to run unless the caller
-  is the script owner, so they only work from the Apps Script editor.
-- Two deployments: public (Execute as Me, access Anyone) for
-  registration, feedback and certificate download; admin (Execute as Me,
-  access Anyone with a Google account) for every page that edits data.
-- Google limit: with "Execute as Me", `getActiveUser()` returns an email
-  only for the script owner and for users in the same Google Workspace
-  domain. Co-organisers on personal Gmail get an empty email and are
-  denied. See the open decision under Known issues.
+- Never accept the actor's email from the browser. The kernel's
+  `requireAdmin_(ss)` (`ConfKiosk-All-in-One/src/kernel/Auth.gs`) works
+  out the email itself, checks `Admins` (the owner is always allowed)
+  and returns it; that returned email is what gets logged.
+- Setup functions are owner-only: the kernel's `requireOwner_()`
+  compares `Session.getActiveUser()` to `Session.getEffectiveUser()`
+  (not Drive ownership, which may not exist before the Sheet is
+  created), so they only work from the Apps Script editor or a
+  deployment the owner themself is using.
 - Public pages get a whitelisted subset of Config, never the whole tab.
   Text from public forms written to a Sheet is prefixed with `'` when it
-  starts with `=`, `+`, `-` or `@`, so it can never run as a formula
-  (Pulse's `safeCell_` does this).
+  starts with `=`, `+`, `-` or `@`, so it can never run as a formula.
 
-New modules (Talks, Pulse) should default to this shape unless there's
-a specific reason not to — it's what makes the sheets feel like one
-family of tools to an organizer moving between them.
+## Admin and check-in identity
+
+Google Apps Script limit: with a deployment set to "Execute as: Me",
+`Session.getActiveUser()` only reliably resolves for the script owner
+and for visitors on the owner's own Google Workspace domain - a
+co-organiser or volunteer on personal Gmail gets an empty email and is
+denied, regardless of code. **This was an open decision as of the last
+rewrite of this file; it is now decided and built** (see
+`ConfKiosk-All-in-One/docs/ARCHITECTURE.md` "Admin identity" for the
+full detail):
+
+- **Admin pages**: the Admin deployment is configured as **"Execute as:
+  User accessing the web app"**, access **"Anyone with a Google
+  account"**, so any Google account resolves correctly - trade-off:
+  each admin needs Sheet edit access themself, not just an `Admins`-tab
+  row, since the code now runs as them.
+- **Check-in only**: a Script-Properties PIN
+  (`requireCheckinPin_`/`setCheckinPin_` in the kernel's `Auth.gs`),
+  checked server-side, so check-in desk staff need no Google sign-in at
+  all and can use the Public deployment. Trade-off: the Log records
+  the fixed actor `"checkin-pin"`, not which volunteer checked someone
+  in.
+- Time zone: `Asia/Kolkata` (the kernel's `appsscript.json`), settling
+  the drift between Tickets (`Asia/Kolkata`) and Certify (`Etc/UTC`)
+  that existed before combining them.
 
 ## Cross-module interfaces
 
 The pieces that actually need to agree with each other across module
-boundaries, since each module is otherwise independent:
+boundaries, since each module is otherwise independent. Function names
+below are the kernel-era, `tickets`-prefixed ones; see
+`ConfKiosk-All-in-One/docs/tickets.md` if porting old references.
 
-**Talks → Tickets (speaker comp registration).** Tickets already has a
-`createSpeakerCoupon_(email)` function in `Coupons.gs`, written to be
-called by "the CFP app's decision handler" — it mints a single-use
-100%-off coupon and logs who it's for. When Talks is built, an
-accepted-submission action should call this (Tickets' code is now in
-this repo) rather than inventing its own coupon path. Talks doesn't need to know how coupons are stored internally,
-just that this one function exists and what it returns.
+**Talks -> Tickets (speaker comp registration).** Tickets has
+`ticketsCreateSpeakerCoupon_(ss, email)` in `Coupons.gs`, written to be
+called by Talks' decision handler once Talks exists - it mints a
+single-use 100%-off coupon and logs who it's for. **Note the signature
+changed during the 2026-12-11 port**: it now takes `ss` as well as
+`email` (every Tickets function does, post-port - see
+`docs/tickets.md`), where the pre-combined version took only `email`
+and resolved the Spreadsheet internally. When Talks is built, call it
+with the kernel's `ss` (e.g. `getKernelSs_()`), not the old one-argument
+form.
 
-**Tickets → Pulse (attendee list).** Decided 2026-09-28: Pulse
-feedback is **anonymous**. Responses are not tied to a `CheckInCode` or
-to any attendee. The link to Tickets is the attendee list only: Pulse
-uses the same attendees to email the feedback link after the event
-(the link can also be shared manually). The one feedback form covers
-the overall event plus individual sessions. Pulse supports both ways of
-getting that list, chosen by `AttendeeSource` in its Config: `local`
-(its own Attendees tab, filled by paste or a one-time import that
-copies only email, name and a filter column) or `external` (reads
-Tickets' `Registrations`, or any Sheet, directly and read-only, by
-column names set in Config). That keeps Pulse usable without Tickets,
-the way Certify is, and it depends only on column names, not on
-Tickets' internal schema.
+**Tickets -> Pulse (attendee list).** Pulse feedback is **anonymous**.
+Responses are not tied to a `CheckInCode` or to any attendee. The link
+to Tickets is the attendee list only: Pulse uses the same attendees to
+email the feedback link after the event (the link can also be shared
+manually). Pulse supports both ways of getting that list, chosen by
+`AttendeeSource` in its own `pulse.*` Config: `local` (its own
+`Attendees` tab, filled by paste or a one-time import) or `external`
+(reads Tickets' `Registrations` tab, or any Sheet, directly and
+read-only, by column names set in Config). That keeps Pulse usable
+without Tickets, the way Certify is, and it depends only on column
+names, not on Tickets' internal schema. (Pulse's own question tab is
+now `Pulse_Questions`, renamed from `Questions` during the port to
+avoid colliding with Tickets' own `Tickets_Questions` tab in the one
+shared Sheet - see `docs/ARCHITECTURE.md` "Tab naming, colour and
+dashboards".)
 
-**Tickets ↔ Certify (attendee data).** Certify has its own
-`Participants` tab today and is usable on its own for certificate-only
-programmes. Decided 2026-12-11: a later Certify version lets each
-certificate type choose its recipient source: the Tickets `Registrations`
-tab (so volunteers can simply be a free ticket type), a Talks speaker
-list, or a different Sheet. Certify never writes into another module's
-tab. For those sources it keeps its own recipients tab (the source row key
-plus one tick per certificate type), and its sent and download status
+**Tickets <-> Certify (attendee data).** Certify has its own
+`Participants` tab and is usable on its own for certificate-only
+programmes. **Still deferred** (not built in the 2026-12-11 port, see
+`docs/certify.md`): a later Certify version letting each certificate
+type choose its recipient source - the Tickets `Registrations` tab (so
+volunteers can simply be a free ticket type), a Talks speaker list, or
+a different Sheet. Certify never writes into another module's tab. For
+those sources it would keep its own recipients tab (the source row key
+plus one tick per certificate type); its sent and download status
 already live in its own `Certify_Issued` tab. Certify must keep working
 without Tickets present.
 
-## Direction: a combined ConfKiosk project
-
-Decided 2026-12-11, starting now in a new session (this file is that
-session's onboarding input — see "Moving to a combined build" below).
-Build one combined ConfKiosk project
-holding all modules around one interlinked event Sheet, then derive the
-single-module standalone builds from it as build outputs (kernel plus the
-chosen modules), so there is one codebase and nothing to drift. Agreed
-rules:
-
-- Prefix every module's tabs and Config keys with the module name
-  (Certify already does: `certify.*`).
-- Reuse the shared tabs (Config, Admins, Log, ReadMe). Each module's
-  email text is its own Config row.
-- Maximum modularity: share only data and what is strictly necessary. A
-  module never writes into another module's tab.
-- Apps Script has one global scope, so the combined project needs a router
-  (one `doGet`) and a naming rule. Today Certify, Pulse and Tickets all
-  have `Config.gs`, `Email.gs` and their own `doGet`, and private helpers
-  clash too (Tickets and Pulse both define `escapeHtml_`; Pulse and
-  Certify both define `getSheetOrThrow_` and `getHeaderMap_`). Page files
-  need distinct, module-prefixed names as well. Prefix functions per
-  module and keep shared helpers in the kernel.
-- Pulse's docs and UI text use American spelling ("organizer"); convert
-  to British English when porting.
-- Two deployments are needed: a public one (anonymous, for registration,
-  feedback and certificate download) and a Google sign-in one (for every
-  admin or editing page).
-- Planned order: kernel and router, then port Certify, Pulse and Tickets
-  (Tickets' sign-in fix is done as of 2026-12-11, so it's no longer
-  blocked, but still port it last since it's the most-tested module and
-  the router's admin-gating pattern should be proven on Certify/Pulse
-  first), then build Talks natively, then the one-step installer and
-  release bundle.
-- Keep the existing module folders until the combined build passes the
-  same tests. Certify's bound and registry shells are likely to be
-  retired.
-
-This work is meant to be done in one session that has all modules in
-scope, not in a single module's session.
-
-### Moving to a combined build
-
-Arjun is starting that session now, with this file as its input
-context. For that session:
-
-- Read this whole file first, then each module's own README.
-- Pull Tickets' code from the local `registration-app/` working copy
-  (has the 2026-12-11 auth fix), not from `tickets/` in this repo —
-  `318a4cb` predates the fix and still has the bug it describes below.
-- The `requireAdmin_()` + two-deployment pattern under Known issues is
-  meant to generalize into the combined project's router: every
-  module's admin/staff pages should use it, identity derived fresh
-  from `Session.getActiveUser()` inside each function, never trusted
-  from a parameter.
-- This supersedes "each module in its own session" below for the
-  duration of this build; resume per-module sessions afterward if
-  that's still how work continues.
-
 ## Known issues
 
-- **Tickets admin protection — fixed, not yet synced to the repo.**
-  `?page=admin`/`?page=checkin` gated on `Session.getEffectiveUser()`,
-  which is always the deployer under anonymous access, so anyone with
-  the URL got in; `getAdminSummary` had no check at all. Fixed 2026-12-11
-  in the local `registration-app/` copy: `doGet` now uses
-  `Session.getActiveUser()` and shows a `deniedPage_()` (links to
-  `Config!AdminDeploymentUrl` when set); every admin/staff function
-  (`getAdminSummary`, `releaseRegistration`, `releaseCoupon`,
-  `generateBatchCoupons`, `generateSharedCoupon`, `checkInByCode`) now
-  calls a shared `requireAdmin_()` (in `Config.gs`) instead of trusting a
-  client-supplied `adminEmail` parameter for either the access check or
-  the audit-log actor — that parameter was spoofable from browser JS.
-  Needs two deployments: Public (`Anyone`) and Admin (`Anyone with a
-  Google account`), same code, only access differs. This pattern
-  (`requireAdmin_()` + two deployments + never trust a client-supplied
-  identity) is the template the combined build's router should use for
-  every module's admin/staff pages, not just Tickets'. Tickets also uses
-  time zone `Asia/Kolkata` where Certify uses UTC; unify.
-- **Tickets: check the fix also covers these.** In the pushed code
-  (`318a4cb`) these were also callable by anyone through
-  `google.script.run`: `logEvent` (writes arbitrary Log rows), `isAdmin`
-  (probes admin emails), `getConfig` (returns the whole Config tab),
-  `includeFile` (returns any page's source) and `setupEverything`
-  (harmless while a Sheet exists, but should be owner-only). Also update
-  the `setupEverything` email, README "Deploy this" step 5, the Admins
-  row of the ReadMe tab and the README note on `appsscript.json` for the
-  two deployments (the manifest's `access` is only a default; each
-  deployment sets its own).
-- **Open decision: co-organisers on personal Gmail.** Because of the
-  Google limit in the Security rules, check-in volunteers on their own
-  Gmail would be denied. Options put to Arjun, none chosen yet:
-  (a) accept it: only the owner, or one Workspace domain, can use admin
-  and check-in;
-  (b) the admin deployment runs as the user accessing it: any Google
-  account is recognised, but each admin needs edit access to the Sheet
-  and emails sent from admin pages go from their account;
-  (c) a staff PIN for check-in only, kept in Script Properties, entered on
-  the check-in page and checked on the server; admin pages stay
-  owner-only.
-- **Pulse setup functions are public.** `setupPulse` and
-  `setupPulseNewSheet` can be called from the public form, and
-  `setupPulseNewSheet` would detach the live Sheet and break the form.
-  Fix: owner-only guard. Pulse's admin functions already use
-  `getActiveUser()` and check Admins on the server.
-- **Certify setup function is public.** `setupSetRegistrySheetId(id)` in
-  `certify/src/standalone/Standalone.gs` can be called anonymously and
-  would repoint Certify at another registry Sheet. Same guard (moot if
-  the standalone and registry shells are retired).
-- **Certify v0.3.0** is not tested on real Apps Script (Google Fonts,
-  Drive image handling, `insertCheckboxes`, the two deployments).
-- **Pulse v1** is not tested in a real Google account.
+- **Co-organisers on personal Gmail - resolved.** This was the open
+  decision in the previous version of this file (three options put to
+  Arjun: accept the limitation, run the admin deployment as the
+  accessing user, or a check-in PIN). **Both of the latter two were
+  chosen and built** - see "Admin and check-in identity" above. Not yet
+  verified on a real Apps Script deployment.
+- **Tickets admin protection - fixed, ported.** The historical bug
+  (`?page=admin`/`?page=checkin` gated on `Session.getEffectiveUser()`,
+  always the deployer under anonymous access, so anyone with the URL
+  got in; `getAdminSummary` had no check at all) was fixed in commit
+  `8243f92` (pushed to `tickets/` before this rewrite) and carried
+  forward into the combined project's port, now using the kernel's
+  shared `requireAdmin_(ss)` and `requireCheckinPin_(pin)` rather than
+  Tickets' own former copies.
+- **Tickets' other previously-public functions - closed in the port.**
+  `logEvent`, `isAdmin`, `getConfig` and `includeFile` had no trailing
+  underscore in the pre-combined code (callable by anyone through
+  `google.script.run`, even though none were meant to be public). The
+  2026-12-11 port replaces all four with the kernel's own
+  `log_`/`isEmailAdmin_`/`getConfigMap_`/`includeFile_`, none reachable
+  under the old bare names at all. See `docs/tickets.md`.
+- **Pulse and Certify setup functions were public - fixed by
+  construction.** Both modules' own setup functions
+  (`setupPulse`/`setupPulseNewSheet`, `setupSetRegistrySheetId`) were
+  callable from a public page before the combined build. In the
+  combined project, every module's setup only runs through the
+  kernel's single, `requireOwner_()`-gated `setupEverything()` - there
+  is no longer a separate per-module public entry point to close.
+  (Certify's standalone shell, where `setupSetRegistrySheetId` lived,
+  is retired entirely rather than fixed - see `docs/certify.md`.)
+- **Certify's and Pulse's own `EventName` do not fall back to the
+  kernel's shared one.** The kernel's `Config.gs` comment describes
+  `EventName` as meant to be shared across every module, but Certify's
+  `certify.EventName` and Pulse's `pulse.EventName` are both fully
+  independent, module-prefixed values with no link to the kernel's own
+  key (each module's own text, by design - "each module's email text is
+  its own Config row" predates the kernel). Left as a known, minor
+  inconsistency rather than reworked mid-port; see `docs/tickets.md`
+  for the one place this was handled differently (Tickets'
+  `AdminDeploymentUrl` uses the kernel's shared key directly, since
+  there is genuinely only one admin deployment for the whole project).
+- **Nothing in the combined project or its modular derivations is
+  tested on real Apps Script yet.** Every module's Node test suite
+  passes; none has been run from the Apps Script editor or a live
+  deployment.
 
 ## Working conventions for Claude across these sessions
 
 - **Standing instruction from Arjun:** no edits, file/artifact
   creation, or commits without explicit confirmation first; never
-  assume — ask, then proceed. This applies in every session working on
-  any ConfKiosk module.
-- **Repo:** https://github.com/arkarjun/ConfKiosk — cloned locally at
+  assume - ask, then proceed. This applies in every session working on
+  ConfKiosk.
+- **Repo:** https://github.com/arkarjun/ConfKiosk - cloned locally at
   `.../Claude/Projects/ConfKiosk/ConfKiosk`. The desktop sandbox shell
   has no GitHub credentials configured, so commit locally (repo-local
   git identity is set to `ark Arjun <arkarjun@gmail.com>` to match
-  existing history). Pushes go through GitHub Desktop (driven by computer
-  use when the session has it, otherwise left to Arjun), unless he
-  provides a token for that session. The sandbox cannot delete files in
-  the clone until Arjun approves deletion for that session (the
-  delete-permission prompt). Git commands there leave `.git/*.lock` files
-  behind, so either get that permission and remove them, or rename them
-  aside. Pushing from a Claude cloud workspace is refused until the
-  Claude GitHub App has access to the repo.
-  Commit messages end with a `Co-Authored-By` line and the session link.
-- **Don't push a module's real Apps Script code until Arjun says
-  testing is done.** A placeholder folder + stub README is fine before
-  that (see Talks).
-- **Each module is built in its own session**, reading this file and the
-  module's own README first. The exception is the combined-project work
-  above, which needs one session with every module in scope.
+  existing history). Pushes go through GitHub Desktop (driven by
+  computer use when the session has it, otherwise left to Arjun),
+  unless he provides a token for that session. The sandbox cannot
+  delete files in the clone until Arjun approves deletion for that
+  session (the delete-permission prompt). Git commands there leave
+  `.git/*.lock` files behind, so either get that permission and remove
+  them, or rename them aside. Pushing from a Claude cloud workspace is
+  refused until the Claude GitHub App has access to the repo.
+  Commit messages end with a `Co-Authored-By` line and the session
+  link.
+- **Work on the combined project in `ConfKiosk-All-in-One/`**, not a
+  module's old standalone folder - those are retired once the new
+  structure passes tests (see "Repo structure" above). Never hand-edit
+  a file under `ConfKiosk-Modular/<module>/`; it is regenerated by
+  `ConfKiosk-All-in-One/scripts/derive-modular.js` and any manual
+  change there is silently overwritten on the next derive.
 - **Documents and code written for the repo use British English and no
   em dashes** (Arjun's preference).
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT - see [LICENSE](./LICENSE).

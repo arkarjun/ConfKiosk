@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <?!= includeFile_('kernel/ui/Styles'); ?>
+  <?!= includeFile_('tickets/ui/Styles'); ?>
+</head>
+<body>
+  <?!= kernelNavBar_('tickets'); ?>
+  <main>
+  <div class="card">
+    <h1>Check-in</h1>
+    <p class="hint">Type the 6-character check-in code from the attendee's confirmation email or QR screen, then press Enter. Camera-based scanning is a future update.</p>
+    <p class="hint">No Google sign-in needed here - just the check-in PIN an organiser gave you.</p>
+    <div class="field">
+      <label>Check-in PIN</label>
+      <input type="password" id="pinInput" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>Check-in code</label>
+      <input type="text" id="codeInput" class="code-input" maxlength="6" autocomplete="off" autofocus>
+    </div>
+    <button id="checkInBtn" class="primary">Check in</button>
+    <div id="result" class="message" style="display:none; margin-top:16px;"></div>
+  </div>
+  </main>
+  <?!= kernelFooter_(); ?>
+
+  <script>
+    var PIN_STORAGE_KEY = 'tickets_checkin_pin';
+    var pinInput = document.getElementById('pinInput');
+    try {
+      var savedPin = sessionStorage.getItem(PIN_STORAGE_KEY);
+      if (savedPin) pinInput.value = savedPin;
+    } catch (err) { /* sessionStorage unavailable; just ask each time */ }
+
+    var input = document.getElementById('codeInput');
+    var resultBox = document.getElementById('result');
+
+    function showResult(text, isError) {
+      resultBox.textContent = text;
+      resultBox.className = 'message ' + (isError ? 'error' : 'success');
+      resultBox.style.display = 'block';
+    }
+
+    function submitCode() {
+      var code = input.value.trim();
+      var pin = pinInput.value.trim();
+      if (!code) return;
+      if (!pin) { showResult('Enter the check-in PIN first.', true); pinInput.focus(); return; }
+      var btn = document.getElementById('checkInBtn');
+      btn.disabled = true;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          btn.disabled = false;
+          if (res.ok) {
+            try { sessionStorage.setItem(PIN_STORAGE_KEY, pin); } catch (err) { /* fine without it */ }
+            showResult('Checked in: ' + res.name + (res.ticketTypeId ? ' (' + res.ticketTypeId + ')' : ''), false);
+          } else {
+            showResult(res.error, true);
+          }
+          input.value = '';
+          input.focus();
+        })
+        .withFailureHandler(function (err) {
+          btn.disabled = false;
+          showResult('Something went wrong: ' + err.message, true);
+          input.value = '';
+          input.focus();
+        })
+        .ticketsCheckInByCode(code, pin);
+    }
+
+    document.getElementById('checkInBtn').addEventListener('click', submitCode);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitCode();
+      }
+    });
+    input.addEventListener('input', function () {
+      input.value = input.value.toUpperCase();
+    });
+  </script>
+</body>
+</html>

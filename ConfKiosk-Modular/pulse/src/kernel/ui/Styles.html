@@ -1,0 +1,121 @@
+<style>
+  /*
+   * Shared design tokens and base components for every ConfKiosk page -
+   * adopted from Pulse's own look (the nicest of the three modules'
+   * pre-existing designs), so Tickets, Certify and the kernel's own
+   * pages all read as one system instead of three. Included with
+   * <?!= includeFile_('kernel/ui/Styles') ?> near the top of every
+   * page's <head>, before that page's own, more specific rules. A
+   * module's own stylesheet should reuse these variables and classes
+   * rather than redefining them, so a theme change here carries
+   * through everywhere.
+   */
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --ink: #1d1d1b; --muted: #5f5e5a; --line: #dddbd4;
+    --accent: #1f6f5c; --accent-ink: #ffffff; --accent-soft: #e3f0ec;
+    --warn: #8a5300; --warn-soft: #fbf0dc; --error: #b3261e; --error-soft: #fbeae8; --ok: #1f6f5c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --card: #20201f; --ink: #ecebe7; --muted: #a9a8a2; --line: #3a3936;
+      --accent: #5cbfa3; --accent-ink: #0f1f1a; --accent-soft: #1f322c;
+      --warn: #f0c27a; --warn-soft: #33281a; --error: #f2b8b5; --error-soft: #3b1f1d; --ok: #5cbfa3;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 0 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  h3 { font-size: 14px; margin: 0 0 8px; }
+  a { color: var(--accent); }
+  .note, .hint { color: var(--muted); font-size: 13px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px; margin: 0 0 16px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .field { margin-bottom: 14px; }
+  label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 4px; }
+  input[type=text], input[type=email], input[type=number], input[type=file],
+  textarea, select {
+    width: 100%; font: inherit; color: inherit; background: var(--card);
+    border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px;
+  }
+  textarea { min-height: 90px; resize: vertical; }
+  input:focus, textarea:focus, select:focus {
+    outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent;
+  }
+  button {
+    font: inherit; font-weight: 600; border-radius: 9px; padding: 9px 18px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  button.secondary { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+  button.danger { background: var(--card); color: var(--error); border: 1px solid var(--error); }
+  button.danger.solid { background: var(--error); border-color: var(--error); color: var(--card); }
+  button[disabled] { opacity: .55; cursor: default; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 10px; }
+  .pill.on, .pill.ok, .pill.yes, .pill.sent { background: var(--accent-soft); color: var(--ok); }
+  .pill.off, .pill.error { background: var(--error-soft); color: var(--error); }
+  .pill.warn, .pill.pending { background: var(--warn-soft); color: var(--warn); }
+  /* .msg is a full banner box (used for form/page-level notices);
+     .status-msg is a plain coloured line under a button, no background. */
+  .msg { border-radius: 10px; font-size: 14px; padding: 10px 14px; margin: 10px 0 0; }
+  .msg.warn { background: var(--warn-soft); color: var(--warn); }
+  .msg.error { background: var(--error-soft); color: var(--error); }
+  .msg.ok { background: var(--accent-soft); color: var(--ok); }
+  .msg ul { margin: 4px 0 0; padding-left: 20px; }
+  .status-msg { font-size: 13px; margin-top: 10px; }
+  .status-msg.ok { color: var(--ok); }
+  .status-msg.err { color: var(--error); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .stat { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .stat b { display: block; font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  th { color: var(--muted); font-weight: 600; }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+  code { font-size: 13px; background: var(--bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+
+  /* ---- Shared nav bar: event name (home) left, modules + signed-in user right ---- */
+  .kernel-nav {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 12px; padding: 14px 20px; background: var(--card); border-bottom: 1px solid var(--line);
+    margin-bottom: 24px;
+  }
+  .kernel-nav-home { font-weight: 700; font-size: 16px; color: var(--ink); text-decoration: none; }
+  .kernel-nav-home:hover { color: var(--accent); }
+  .kernel-nav-right { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .kernel-nav-right a { color: var(--accent); font-weight: 500; text-decoration: none; text-transform: capitalize; }
+  .kernel-nav-right a:hover { text-decoration: underline; }
+  .kernel-nav-user { color: var(--muted); font-size: 13px; }
+
+  /* ---- Shared footer ---- */
+  .kernel-footer {
+    text-align: center; color: var(--muted); font-size: 13px;
+    padding: 32px 16px 16px; max-width: 860px; margin: 0 auto;
+  }
+  .kernel-footer a { color: var(--accent); font-weight: 600; text-decoration: none; }
+  .kernel-footer a:hover { text-decoration: underline; }
+
+  /* ---- Landing page cards ---- */
+  .kernel-landing-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 18px; margin: 0 0 20px;
+  }
+  .kernel-landing-card {
+    display: block; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 24px 22px; text-decoration: none; color: var(--ink);
+    transition: border-color .15s, transform .15s;
+  }
+  .kernel-landing-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .kernel-landing-card .name { font-size: 19px; font-weight: 700; text-transform: capitalize; margin: 0 0 6px; }
+  .kernel-landing-card .desc { color: var(--muted); font-size: 14px; margin: 0; }
+</style>

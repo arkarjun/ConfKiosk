@@ -1,0 +1,109 @@
+# ConfKiosk-All-in-One
+
+The combined ConfKiosk project: one Apps Script project, one Google
+Sheet, every module (Tickets, Certify, Pulse, and later Talks) sharing
+a kernel instead of each being its own standalone script. Read
+[`../CONTEXT.md`](../CONTEXT.md) first for how the modules fit
+together, then [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how
+this specific project is put together.
+
+`ConfKiosk-Modular/` (a sibling folder) holds a standalone single-module
+build of each module, generated from this project by
+`scripts/derive-modular.js` rather than hand-maintained separately -
+run `node scripts/derive-modular.js <certify|pulse|tickets>` (or
+`--all`) after any change here, and never hand-edit anything under a
+derived module's own `src/`/`test/` - it is silently overwritten the
+next time someone re-derives it. See that folder's own README for its
+deploy steps (the same as this project's, just with a fixed `?module=`).
+
+## Status
+
+- **Kernel** - router, shared Config/Admins/Log/ReadMe tabs, tab
+  colours, admin and check-in authorisation - built. Not yet run on
+  real Apps Script.
+- **Certify** - ported. See [`docs/certify.md`](docs/certify.md).
+- **Pulse** - ported. See [`docs/pulse.md`](docs/pulse.md).
+- **Tickets** - ported, including moving check-in from Google sign-in
+  to the shared check-in PIN. See [`docs/tickets.md`](docs/tickets.md).
+- **Talks** - deprioritised for this pass.
+
+Every module ported so far is untested on real Apps Script - the whole
+combined project needs its first live run (see "Deploy this" below)
+before anything here can be called working, not just built.
+
+## Deploy this
+
+1. In Google Drive: New > More > Google Apps Script, to create a
+   standalone project (or copy each file below into a new project with
+   matching names - `.gs` files as Script files, `.html` files as HTML
+   files; `appsscript.json` via the editor's gear icon > "Show
+   appsscript.json manifest file").
+2. In the Apps Script editor, pick **setupEverything** from the
+   function dropdown and click **Run**. Approve the permissions prompt
+   yourself. You'll get an email with a link to your new event Sheet.
+3. Open that Sheet. Your own email is already in the **Admins** tab.
+   Start with the **ReadMe** tab, then fill in **Config** and each
+   module's own tabs for your event.
+4. Back in the Apps Script editor, create **two** deployments
+   (Deploy > New deployment, twice):
+   - **Public** - Execute as **Me**, access **Anyone**. This is your
+     participant-facing link (registration, feedback, certificate
+     download, check-in).
+   - **Admin** - Execute as **User accessing the web app**, access
+     **Anyone with a Google account**. Every admin page. Each admin
+     additionally needs **Sheet edit access** (Share the Sheet with
+     them), since the code now runs as them, not as you. Paste this
+     deployment's URL into the Config tab's `AdminDeploymentUrl` row.
+5. If you plan to use check-in: set a check-in PIN by running
+   `setCheckinPin_("your-pin")` from the Apps Script editor (owner
+   only). Check-in staff enter this PIN instead of signing in to
+   Google - see `docs/ARCHITECTURE.md` "Admin identity" for why.
+
+Running `setupEverything` again later is safe - it checks for an
+existing Sheet ID first and never overwrites organiser data.
+
+## Files
+
+Kernel (`src/kernel/`):
+
+- `SheetStore.gs` - low-level Sheet helpers shared by every module
+- `Config.gs` - the shared Config tab; kernel-level keys, the module-prefix convention, and the shared `fillTemplate_`/`parseBool_`
+- `Auth.gs` - admin authorisation, the owner-only setup guard, check-in PIN authorisation
+- `Log.gs` - the shared, append-only Log tab
+- `TabColor.gs` - one tab colour per module, applied by each module's own setup
+- `ReadMe.gs` - regenerates the ReadMe tab from the kernel section plus each present module's own section
+- `Setup.gs` - `setupEverything()`, which hands off to each present module's own setup
+- `Web.gs` - the one `doGet` router, dispatching by `?module=`
+
+Certify (`src/certify/`) - see [`docs/certify.md`](docs/certify.md) for
+what changed from `certify/` in the repo:
+
+- `Tabs.gs`, `CertTypes.gs`, `CertConfig.gs`, `Codes.gs`, `Fields.gs`, `Issued.gs`, `Participants.gs`, `Render.gs`, `Email.gs` - certificate logic, unchanged bar `ctx.ss` becoming `ss`
+- `Setup.gs` - `certifySetup_(ss)`, `certifyReadmeRows_()`
+- `Web.gs` - `certifyDoGet_(e, ss)` and every `certifyAdmin*`/`certifyParticipant*` function the UI calls
+- `ui/AdminPanel.html`, `ui/ParticipantPortal.html` - unchanged bar the renamed call sites
+
+Pulse (`src/pulse/`) - see [`docs/pulse.md`](docs/pulse.md) for what
+changed from `pulse/` in the repo:
+
+- `Tabs.gs` - the tabs Pulse owns (Questions, Responses, Attendees, Outbox)
+- `PulseConfig.gs` - Pulse's own `pulse.*` settings, built on the kernel's shared Config tab
+- `Questions.gs`, `Responses.gs`, `Attendees.gs` - the form, submissions and attendee list; unchanged logic from the standalone project
+- `Mailer.gs` - the feedback-link email send, with every function prefixed `pulse*` (see docs/pulse.md for why)
+- `Setup.gs` - `pulseSetup_(ss)`, `pulseReadmeRows_()`, the starter question set
+- `Web.gs` - `pulseDoGet_(e, ss)` and every `pulseForm*`/`pulseAdmin*` function the UI calls
+- `ui/Form.html`, `ui/Admin.html` - unchanged bar the renamed call sites
+
+Tickets (`src/tickets/`) - see [`docs/tickets.md`](docs/tickets.md) for
+what changed from `tickets/` in the repo:
+
+- `Tabs.gs` - the tabs Tickets owns (TicketTypes, Tickets_Questions, Coupons, Registrations, Dashboard)
+- `TicketsConfig.gs` - Tickets' own `tickets.*` settings (`AdminDeploymentUrl` is the kernel's shared key instead)
+- `QuestionBank.gs`, `Registration.gs`, `Coupons.gs`, `Email.gs`, `CheckIn.gs`, `Admin.gs` - the registration form, coupon system, confirmation email and check-in, every function taking `ss` directly and prefixed `tickets*`
+- `CheckIn.gs` - check-in now uses the kernel's check-in PIN, not Google sign-in (see docs/tickets.md)
+- `QrCode.gs` - the vendored QR-code library, unchanged, plus Tickets' own `ticketsGenerateQrDataUri_` wrapper
+- `Setup.gs` - `ticketsSetup_(ss)`, `ticketsReadmeRows_()`, and the Dashboard tab (the first module in this build with one - see its own code comment for why dashboards stay per-module)
+- `Web.gs` - `ticketsDoGet_(e, ss)` and every `ticketsAdmin*`/public entry point the UI calls
+- `ui/Register.html`, `ui/AdminPage.html`, `ui/CheckInPage.html`, `ui/Styles.html` - unchanged bar the renamed call sites; `CheckInPage.html` gained a PIN field
+
+`appsscript.json` - manifest (see "Deploy this" for the two real deployments). `test/` - Node tests for every pure-logic function (kernel's and each ported module's); `npm test` runs them all.

@@ -1,0 +1,171 @@
+# Architecture - ConfKiosk-All-in-One
+
+## Why a kernel, not four standalone scripts sharing a Sheet
+
+Apps Script has one global scope per project. Before this build, Certify,
+Pulse and Tickets each had their own `Config.gs`, `Auth.gs`, `Web.gs`,
+`doGet`, and private helpers of the same name (`escapeHtml_`,
+`getSheetOrThrow_`, `getHeaderMap_` all existed twice or three times,
+doing almost the same thing). Combining them without a kernel would mean
+whichever file loaded last silently wins. The kernel (`src/kernel/`)
+is the one copy of everything that was duplicated, plus the one `doGet`
+router every module now plugs into.
+
+## The seams a module uses
+
+A module needs the kernel to know about exactly three things, each a
+plain top-level function the kernel calls only if it exists
+(`typeof fn === 'function'`), so modules are ported in one at a time
+with no change to kernel files:
+
+| Seam | Function name | Called from | Purpose |
+|---|---|---|---|
+| Setup | `<module>Setup_(ss)` | `Setup.gs`'s `setupEverything()` | Create the module's own tabs, seed its Config rows, seed starter data |
+| Routing | `<module>DoGet_(e, ss)` | `Web.gs`'s `doGet(e)` | Serve the module's pages for `?module=<module>&page=...`; return null/undefined for an unrecognised page |
+| Documentation | `<module>ReadmeRows_()` | `ReadMe.gs`'s `writeReadMe_(ss)` | Return `[Tab, Column, Note]` rows explaining the module's own tabs |
+
+Everything else - `SheetStore.gs`, `Config.gs`'s generic reader/writer,
+`Auth.gs`'s `requireAdmin_`/`requireOwner_`/`requireCheckinPin_`,
+`Log.gs`'s `log_` - a module calls directly; none of it needs touching
+as modules are added.
+
+## One Sheet, no EventContext
+
+Certify's old bound/standalone split used an `EventContext` object
+(`{ ss, adminsSs, eventId }`) specifically so the same core logic could
+run against either one event's own Sheet or a shared registry of many
+events. The combined project does not need that: there is exactly one
+Spreadsheet for the whole event, resolved once by `getKernelSs_()`, the
+same way Pulse's `getPulseSs_()` already worked. Certify's bound and
+standalone shells retire in favour of this when Certify is ported (see
+`CONTEXT.md`); its "many events on one script" standalone use case is
+out of scope for this project.
+
+## Tab and Config-key prefixing
+
+- Shared tabs, one each for the whole project: `ReadMe`, `Config`,
+  `Admins`, `Log`.
+- Every other tab a module owns is named `<Module>_<Thing>` or simply
+  module-specific (e.g. Tickets' `Registrations`, `Coupons`,
+  `TicketTypes`, `Questions`; Certify's `Participants`,
+  `Certify_Issued`; Pulse's `Questions`, `Responses`, `Attendees`,
+  `Outbox`). Two modules sharing a tab name (Tickets' and Pulse's
+  `Questions`, for instance) is fine only once each module's own
+  `*Setup_` names its tabs distinctly - this is flagged per module as
+  it is ported in, since both existing `Questions` tabs have different
+  columns.
+- Every Config key a module owns starts with `<module>.` (Certify
+  already did this: `certify.*`). Kernel-level keys (`EventName`,
+  `OrganiserName`, `ReplyToEmail`, `AdminDeploymentUrl`) have no prefix
+  and apply across every module.
+- Every function a module owns is prefixed too (`ticketsSubmit_`, not
+  `submitRegistration`), so the collisions already on record
+  (`escapeHtml_` in Tickets and Pulse; `getSheetOrThrow_` and
+  `getHeaderMap_` in Pulse and Certify) do not reappear - those three
+  are kernel functions now, and a module never redefines them.
+
+## Admin identity
+
+Apps Script platform limit: with a deployment set to "Execute as: Me",
+`Session.getActiveUser()` only reliably returns the real visitor's
+email for the script owner and for visitors on the owner's own Google
+Workspace domain - everyone else (a volunteer on personal Gmail) gets
+an empty string, so an admin check denies them even if they are listed
+in `Admins`, regardless of code. This is the same limit every module's
+own docs already named; this project settles it:
+
+- **Admin pages**: the Admin deployment is configured with
+  **"Execute as: User accessing the web app"** (not "Me"), so
+  `Session.getActiveUser()` resolves correctly for any Google account.
+  This is a deployment-configuration decision, not a code change -
+  `requireAdmin_()` is written exactly as every module's own
+  `requireAdmin_`/`isAdmin_` already was. The trade-off: each admin now
+  needs **Sheet edit access** themselves (Share the Sheet with them),
+  since the code runs as them, not as the project owner; any email an
+  admin action sends would come from their own account, not a
+  consistent organiser address (no module currently sends an
+  admin-triggered participant-facing email, so this does not bite yet).
+  This is new ground - nothing in ConfKiosk has run on real Apps Script
+  with this deployment setting before, so it needs verifying there
+  before relying on it for a real event.
+- **Check-in only**: a Script Properties PIN (`Auth.gs`'s
+  `requireCheckinPin_`/`setCheckinPin_`), checked server-side, instead
+  of a Google sign-in. Check-in can therefore run through the **public**
+  deployment - no admin sign-in needed at the desk. Trade-off: the Log
+  records "PIN used", not which specific volunteer checked someone in.
+  Admin pages never accept this PIN as a substitute for
+  `requireAdmin_()`.
+- **Setup functions**: gated by `requireOwner_()`, which compares
+  `Session.getActiveUser()` to `Session.getEffectiveUser()` rather than
+  checking Drive ownership of a Sheet (which may not exist on first
+  run) - see the comment in `Auth.gs` for why `getEffectiveUser()` alone
+  cannot be used for this check. This fixes the "setup functions are
+  public" issue recorded against both Pulse and Certify in `CONTEXT.md`.
+
+## Time zone
+
+`Asia/Kolkata`, by default, settling the drift between Tickets
+(`Asia/Kolkata`) and Certify (`Etc/UTC`) recorded in `CONTEXT.md`.
+
+## What is not built yet
+
+- **Talks** is the only module not yet ported in (deprioritised for
+  this build pass - see `CONTEXT.md`). Certify, Pulse and Tickets are
+  all ported; see `docs/certify.md`, `docs/pulse.md`, `docs/tickets.md`
+  for what changed in each.
+- Nothing in this project has run on real Apps Script yet. Every
+  module's own "not yet tested on real Apps Script" caveat applies to
+  the kernel too, and doubly to the Admin-identity change above (the
+  "Execute as: User accessing the web app" deployment setting and the
+  check-in PIN are both new ground, never exercised outside this
+  project's Node tests).
+- The `ConfKiosk-Modular/` build step exists now
+  (`scripts/derive-modular.js`) and has generated `certify/`, `pulse/`
+  and `tickets/` - each passes its own Node test suite independently
+  of this project's. It copies the kernel unmodified alongside just one
+  module's own files, rather than needing any kernel change per module
+  (every kernel seam is a list of function names, skipped at runtime if
+  absent) - see that script's own header comment for the full
+  reasoning. `talks/` will appear the same way once Talks exists.
+
+## Tab naming, colour and dashboards
+
+Decided 2026-12-11, once the fully-ported tab count (roughly fifteen,
+across four shared tabs plus Tickets/Certify/Pulse's own) turned out
+large enough to need a deliberate answer rather than an accident:
+
+- **Naming**: a module's tab keeps its existing bare name (e.g.
+  `Registrations`, `Coupons`, `TicketTypes`, `Dashboard`, `Participants`,
+  `Responses`, `Attendees`, `Outbox`) unless two modules would otherwise
+  collide. The only collision on record is `Questions` (Tickets and
+  Pulse both have one, with different columns), so those two become
+  `Tickets_Questions` and `Pulse_Questions` specifically - not every
+  tab, prefixed on principle. Certify's own `Certify_Issued` tab
+  predates this decision (it never collided with anything) and is kept
+  as-is when Certify is ported, rather than renamed to a bare `Issued`
+  purely for consistency - that would be churn for no reduction in
+  confusion, since it is already documented under that name in
+  `CONTEXT.md` and Certify's own docs.
+- **Colour**: `TabColor.gs` gives each module one consistent tab colour
+  (`MODULE_TAB_COLORS_`), applied once by that module's own `*Setup_`
+  via `applyModuleTabColors_(ss, '<module>', [...tab names...])`.
+  Shared tabs (`ReadMe`, `Config`, `Admins`, `Log`) are deliberately
+  left uncoloured, so "no colour" itself reads as "shared
+  infrastructure", and a crowded tab bar still groups by colour even
+  before anyone reads a single label.
+- **Dashboards stay per-module, not combined into one.** A module that
+  wants a live-formula overview tab (Tickets already has one) keeps its
+  own, rather than every module's stats landing in one shared tab.
+  Reasoning, kept here so a future pass does not "simplify" this
+  without knowing the trade-off: a module's own Dashboard only ever
+  references that module's own tabs, so its formulas stay a small,
+  self-contained dependency graph that Sheets recalculates quickly and
+  that keeps working unchanged in that module's `ConfKiosk-Modular`
+  standalone build. One combined Dashboard would instead need formulas
+  reaching across every module's tabs from a single sheet, which is a
+  wider dependency graph for Sheets to track and recalculate as data
+  grows (more rows, more modules), and would need its aggregation logic
+  split back out again the moment a module is derived into its own
+  standalone build. Each module's `*Setup_` that builds a Dashboard
+  tab should repeat this reasoning briefly in its own comment, pointing
+  back here for the full version.

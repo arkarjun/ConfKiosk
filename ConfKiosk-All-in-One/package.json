@@ -1,0 +1,9 @@
+{
+  "name": "confkiosk-all-in-one",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ConfKiosk combined project: kernel + every module, one Sheet.",
+  "scripts": {
+    "test": "node test/run-all.js"
+  }
+}

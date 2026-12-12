@@ -1,0 +1,9 @@
+{
+  "name": "confkiosk-pulse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ConfKiosk pulse - a standalone single-module build, derived from ConfKiosk-All-in-One. Do not hand-edit the src/ or test/ files here; re-run derive-modular.js instead.",
+  "scripts": {
+    "test": "node test/run-all.js"
+  }
+}

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<?!= includeFile_('kernel/ui/Styles'); ?>
+<style>
+  /* Pulse-admin-specific additions only - shared tokens/base components
+     are in kernel/ui/Styles.html above. */
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 20px; }
+  h1 { margin: 0; }
+  .sub { color: var(--muted); margin: 2px 0 0; font-size: 14px; }
+  .links a { color: var(--accent); margin-left: 14px; font-weight: 500; }
+  .links a:first-child { margin-left: 0; }
+  /* This page's own "click again to confirm" button needs the solid
+     look; the shared .danger is an outline button elsewhere. */
+  button.danger { background: var(--error); border-color: var(--error); color: var(--card); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  label.f input { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+</style>
+</head>
+<body>
+<?!= kernelNavBar_('pulse'); ?>
+<main>
+  <header>
+    <div>
+      <h1>Pulse admin</h1>
+      <p class="sub" id="sub">Loading…</p>
+    </div>
+    <div class="links" id="links"></div>
+  </header>
+  <div id="flash"></div>
+
+  <section class="card">
+    <h2>Feedback form</h2>
+    <div class="stats">
+      <div class="stat"><b id="formState">–</b><span>Form status</span></div>
+      <div class="stat"><b id="responses">–</b><span>Responses</span></div>
+      <div class="stat"><b id="questions">–</b><span>Questions</span></div>
+      <div class="stat"><b id="sections">–</b><span>General / session sections</span></div>
+    </div>
+    <div class="row">
+      <button id="toggleOpen" type="button">–</button>
+      <span class="note" id="closeAt"></span>
+    </div>
+    <div id="qErrors"></div>
+  </section>
+
+  <section class="card">
+    <h2>Attendees</h2>
+    <p class="note" id="source" style="margin:0"></p>
+    <div id="attendeeBody"></div>
+    <details id="importBox" hidden>
+      <summary>Import attendees from another Sheet</summary>
+      <p class="note">Copies only email, name and the filter column (if one is set in Config) into this Sheet's Attendees tab. People already there are skipped. Your account must be able to open the other Sheet.</p>
+      <div class="grid">
+        <label class="f">Sheet link or ID<input id="impId" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
+        <label class="f">Tab name<input id="impTab" placeholder="Registrations"></label>
+        <label class="f">Email column<input id="impEmail" placeholder="Email"></label>
+        <label class="f">Name column (optional)<input id="impName" placeholder="Name"></label>
+      </div>
+      <button id="importBtn" type="button">Import</button>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Email the feedback link</h2>
+    <div class="stats">
+      <div class="stat"><b id="sent">–</b><span>Sent</span></div>
+      <div class="stat"><b id="remaining">–</b><span>Not sent yet</span></div>
+      <div class="stat"><b id="failed">–</b><span>Failed (will retry)</span></div>
+      <div class="stat"><b id="quota">–</b><span>Emails left today (Gmail quota)</span></div>
+    </div>
+    <div id="sendProblems"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="testBtn" type="button">Send test to me</button>
+      <button id="batchBtn" type="button" class="primary">Send to remaining</button>
+      <span class="note" id="batchNote"></span>
+    </div>
+  </section>
+</main>
+<?!= kernelFooter_(); ?>
+
+<script>
+(function () {
+  var state = null;
+  var armed = false;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function el(tag, attrs, children) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'text') n.textContent = attrs[k];
+      else if (k === 'class') n.className = attrs[k];
+      else n.setAttribute(k, attrs[k]);
+    });
+    (children || []).forEach(function (c) { if (c) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+
+  function msg(kind, title, items) {
+    var box = el('div', { class: 'msg ' + kind }, [title ? el('strong', { text: title }) : null]);
+    if (items && items.length) box.appendChild(el('ul', null, items.map(function (t) { return el('li', { text: t }); })));
+    return box;
+  }
+
+  function flash(kind, text) {
+    var f = $('flash');
+    f.innerHTML = '';
+    f.appendChild(msg(kind, text));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function fill(id, node) { var t = $(id); t.innerHTML = ''; if (node) t.appendChild(node); }
+
+  function call(fn, args, onOk, btn, busyText) {
+    var old = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = busyText || 'Working…'; }
+    var runner = google.script.run
+      .withSuccessHandler(function (r) { if (btn) { btn.disabled = false; btn.textContent = old; } onOk(r); })
+      .withFailureHandler(function (err) { if (btn) { btn.disabled = false; btn.textContent = old; } flash('error', err && err.message ? err.message : String(err)); });
+    runner[fn].apply(runner, args || []);
+  }
+
+  function render(s) {
+    state = s;
+    armed = false;
+    $('sub').textContent = (s.eventName ? s.eventName + ' · ' : '') + 'signed in as ' + s.me;
+    var links = $('links'); links.innerHTML = '';
+    links.appendChild(el('a', { href: s.sheetUrl, target: '_blank', rel: 'noopener', text: 'Open Sheet' }));
+    if (s.formUrl) links.appendChild(el('a', { href: s.formUrl, target: '_blank', rel: 'noopener', text: 'Open form' }));
+
+    // Form
+    var open = s.openState.open;
+    fill('formState', el('span', { class: 'pill ' + (open ? 'on' : 'off'), text: open ? 'Open' : 'Closed' }));
+    $('responses').textContent = s.responseCount;
+    $('questions').textContent = s.questionCount;
+    $('sections').textContent = s.generalSections + ' / ' + s.sessionSections;
+    $('toggleOpen').textContent = s.formOpen ? 'Close the form' : 'Open the form';
+    $('toggleOpen').className = s.formOpen ? '' : 'primary';
+    var closeNote = '';
+    if (s.formOpen && !open && s.openState.reason === 'past CloseAt') closeNote = 'Closed automatically: CloseAt (' + s.closeAt + ') has passed. Change CloseAt in Config to reopen.';
+    else if (s.closeAt) closeNote = 'Closes automatically at ' + s.closeAt + ' (CloseAt in Config).';
+    $('closeAt').textContent = closeNote;
+    fill('qErrors', s.questionErrors.length ? msg('warn', 'Some rows in the Questions tab are left off the form:', s.questionErrors) : null);
+
+    // Attendees
+    var a = s.send;
+    $('source').textContent = (a.sourceLabel || (s.attendeeSource === 'external' ? 'External Sheet' : 'Attendees tab in this Sheet')) +
+      (s.filter ? ' · only rows where ' + s.filter : '');
+    var body = el('div');
+    if (a.attendeeError) {
+      body.appendChild(msg('error', a.attendeeError));
+    } else {
+      var c = a.counts;
+      body.appendChild(el('div', { class: 'stats', style: 'margin-top:12px' }, [
+        el('div', { class: 'stat' }, [el('b', { text: String(a.attendees) }), el('span', { text: 'Will get the email' })]),
+        el('div', { class: 'stat' }, [el('b', { text: String(c.rows) }), el('span', { text: 'Rows read' })]),
+        el('div', { class: 'stat' }, [el('b', { text: String(c.filteredOut) }), el('span', { text: 'Left out by filter' })]),
+        el('div', { class: 'stat' }, [el('b', { text: String(c.invalid + c.duplicates) }), el('span', { text: 'Invalid or duplicate emails' })])
+      ]));
+      if (a.preview && a.preview.length) {
+        body.appendChild(el('p', { class: 'note', style: 'margin:0', text: 'First ' + a.preview.length + ', to check the columns are right:' }));
+        body.appendChild(el('table', null, [
+          el('thead', null, [el('tr', null, [el('th', { text: 'Email' }), el('th', { text: 'Name (used for {{Name}})' })])]),
+          el('tbody', null, a.preview.map(function (p) { return el('tr', null, [el('td', { text: p.email }), el('td', { text: p.name || '(none: greeting says "there")' })]); }))
+        ]));
+      }
+    }
+    fill('attendeeBody', body);
+    var local = s.attendeeSource.toLowerCase() !== 'external';
+    $('importBox').hidden = !local;
+    if (!$('impTab').value) $('impTab').value = s.externalDefaults.tab;
+    if (!$('impEmail').value) $('impEmail').value = s.externalDefaults.emailCol;
+    if (!$('impName').value) $('impName').value = s.externalDefaults.nameCol;
+
+    // Send
+    $('sent').textContent = a.attendeeError ? '–' : a.sent;
+    $('remaining').textContent = a.attendeeError ? '–' : a.remaining;
+    $('failed').textContent = a.attendeeError ? '–' : a.failed;
+    $('quota').textContent = a.quotaLeft;
+    var problems = a.problems.slice();
+    var sp = $('sendProblems'); sp.innerHTML = '';
+    if (problems.length) {
+      sp.appendChild(msg('warn', 'Before sending:', problems));
+      if (!s.formUrl && s.thisUrl) sp.appendChild(el('p', { class: 'note' }, ['This admin page runs at ', el('code', { text: s.thisUrl }), '. FormUrl needs the other deployment, the one set to "Anyone".']));
+    }
+    var canSend = !problems.length && !a.attendeeError && a.remaining > 0 && a.quotaLeft > 0;
+    $('testBtn').disabled = problems.length > 0;
+    $('batchBtn').disabled = !canSend;
+    $('batchBtn').className = 'primary';
+    $('batchBtn').textContent = 'Send to remaining';
+    $('batchNote').textContent = a.attendeeError ? '' :
+      (a.remaining === 0 ? 'Everyone on the list has been sent the link.' :
+      (a.quotaLeft === 0 ? 'Gmail quota used up for today. Try again tomorrow.' : 'Up to ' + nextBatch() + (nextBatch() === 1 ? ' email' : ' emails') + ' per click.'));
+  }
+
+  function nextBatch() {
+    var a = state.send;
+    return Math.min(a.remaining, a.quotaLeft, state.batchSize || a.remaining);
+  }
+
+  function reload() { call('pulseAdminLoad', [], render); }
+
+  $('toggleOpen').addEventListener('click', function () {
+    call('pulseAdminSetFormOpen', [!state.formOpen], function (s) { render(s); flash('ok', s.formOpen ? 'The form is open.' : 'The form is closed.'); }, $('toggleOpen'));
+  });
+
+  $('importBtn').addEventListener('click', function () {
+    var raw = $('impId').value.trim();
+    var m = raw.match(/\/d\/([a-zA-Z0-9_-]+)/);
+    var id = m ? m[1] : raw;
+    if (!id || !$('impTab').value.trim() || !$('impEmail').value.trim()) return flash('warn', 'Fill in the Sheet, tab and email column.');
+    call('pulseAdminImportAttendees', [id, $('impTab').value.trim(), $('impEmail').value.trim(), $('impName').value.trim()], function (r) {
+      flash('ok', 'Imported from ' + r.sourceLabel + ': ' + r.added + ' added, ' + r.alreadyThere + ' already there, ' + r.invalid + ' invalid emails skipped.');
+      reload();
+    }, $('importBtn'), 'Importing…');
+  });
+
+  $('testBtn').addEventListener('click', function () {
+    call('pulseAdminSendTest', [], function (r) { flash('ok', 'Test email sent to ' + r.to + '. Check the wording and that the link opens the form.'); }, $('testBtn'), 'Sending…');
+  });
+
+  // Two clicks to send, so a stray click never emails everyone.
+  $('batchBtn').addEventListener('click', function () {
+    var btn = $('batchBtn');
+    if (!armed) {
+      armed = true;
+      btn.className = 'danger';
+      btn.textContent = 'Click again to email ' + nextBatch() + (nextBatch() === 1 ? ' person' : ' people');
+      setTimeout(function () { if (armed) { armed = false; btn.className = 'primary'; btn.textContent = 'Send to remaining'; } }, 6000);
+      return;
+    }
+    armed = false;
+    call('pulseAdminSendBatch', [], function (r) {
+      var text = r.sent + ' sent' + (r.failed ? ', ' + r.failed + ' failed (see the Outbox tab)' : '') + '. ' + r.remaining + ' still to send.';
+      if (r.stoppedEarly) text += ' Stopped early: ' + r.stoppedEarly + '.';
+      flash(r.failed ? 'warn' : 'ok', text);
+      reload();
+    }, btn, 'Sending…');
+  });
+
+  reload();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+# Certify, as ported into the kernel
+
+Certify's own design - certificate types, data-driven fields, the
+base64-data-URL image trick so a participant's `<canvas>` never taints,
+nothing ever generated or stored server-side - is unchanged. See the
+original `certify/docs/ARCHITECTURE.md` in the repo for the full
+explanation; only the parts below changed when it moved onto the
+kernel.
+
+## What changed
+
+- **No EventContext, no shells.** Every function now takes the one
+  combined Spreadsheet (`ss`) directly instead of
+  `{ ss, adminsSs, eventId }`. `src/bound/Bound.gs` and
+  `src/standalone/Standalone.gs` - whose only job was producing that
+  object - are not ported; `resolveEventContext_` has no equivalent
+  because there is exactly one Sheet. See
+  `../docs/ARCHITECTURE.md` "One Sheet, no EventContext".
+- **Config and Admins are the kernel's.** `getConfigMap_`/
+  `setConfigValues_` are identical to Certify's originals (copied
+  near-verbatim into the kernel), so `CertTypes.gs`, `CertConfig.gs`
+  (the certificate-specific settings read/write that used to live in
+  Certify's own `Config.gs`), `Issued.gs`, `Participants.gs`,
+  `Render.gs` needed no logic changes beyond `ctx.ss` becoming `ss`.
+  `requireAdmin_`/`isEmailAdmin_` are the kernel's, checking the one
+  shared `Admins` tab - Certify no longer has its own.
+- **fillTemplate_ moved to the kernel** (`../kernel/Config.gs`), since
+  Certify's version (placeholders with spaces, e.g. `{{Team Name}}`,
+  case-insensitive fallback) was a strict superset of what Pulse's
+  convention needed - see the kernel's own comment there. Certify's
+  `Email.gs` now calls the kernel's copy; behaviour is unchanged
+  (`test/email-template.test.js` tests it against the same cases).
+- **Every public (`google.script.run`-callable) function is prefixed**
+  `certify*` - `adminGetState` is now `certifyAdminGetState`, and
+  so on for all fifteen functions the Admin and Participant pages call.
+  `src/certify/ui/AdminPanel.html` and `ParticipantPortal.html` are
+  otherwise unchanged from `certify/src/ui/` and were machine-renamed
+  to match (every call site checked - see the port's own working
+  notes). `certifyDoGet_(e, ss)` replaces the old `doGet`/`adminCtx_`
+  pair; it still decides Admin vs Participant purely by whether the
+  visitor is a recognised admin, exactly as before.
+- **Tabs**: `Participants` and `Certify_Issued` are unchanged in name
+  (see `../docs/ARCHITECTURE.md` "Tab naming, colour and dashboards"
+  for why `Certify_Issued` keeps its existing prefixed name rather than
+  being renamed for consistency). Both get Certify's tab colour via
+  `applyModuleTabColors_` in `certifySetup_`.
+- **Config keys**: unchanged - every key already started `certify.`,
+  which is exactly the convention the kernel's shared Config tab needs.
+
+## Not ported (deliberately out of scope for this pass)
+
+- `src/bound/`, `src/standalone/` shells and their own SETUP_BOUND.md /
+  SETUP_STANDALONE.md guides - retired, per `CONTEXT.md`.
+- The planned "each certificate type picks its own recipient source"
+  feature (reading Tickets' Registrations or a Talks speaker list) -
+  Arjun asked to reverify this decision before it's built; Certify
+  still reads only its own `Participants` tab.
+
+## Still unverified
+
+Certify v0.3.0 was already flagged as untested on real Apps Script
+(Google Fonts, Drive image handling, `insertCheckboxes`, two
+deployments) before this port; that caveat carries over unchanged, now
+compounded by the kernel's own "Execute as: User accessing the web app"
+admin-deployment change being untested too.
