@@ -22,13 +22,22 @@ function ticketsDoGet_(e, ss) {
   }
 
   if (page === 'checkin') {
-    // Gated by the check-in PIN inside ticketsCheckInByCode, not here -
-    // see CheckIn.gs's file comment for why. The page itself only
-    // collects the PIN and a code; it needs no Google sign-in to view.
-    return renderTemplate_('tickets/ui/CheckInPage', {}, ticketsGetConfig_(ss).EventName || 'Registration');
+    // Gated by the check-in PIN inside ticketsCheckInByCode/
+    // ticketsCheckInSearch/ticketsCheckInById, not here - see
+    // CheckIn.gs's file comment for why. The page itself only
+    // collects the PIN and a code/search/scan; it needs no Google
+    // sign-in to view. eventDates is [] for a single-day event (see
+    // TicketsConfig.gs's ticketsGetEventDateOptions_), in which case
+    // the page shows no day selector at all - not sensitive, so
+    // computed here rather than behind a further PIN-gated call.
+    return renderTemplate_('tickets/ui/CheckInPage', { eventDates: ticketsGetEventDateOptions_(ss) }, ticketsGetConfig_(ss).EventName || 'Registration');
   }
 
-  return renderTemplate_('tickets/ui/Register', {}, ticketsGetConfig_(ss).EventName || 'Registration');
+  var config = ticketsGetConfig_(ss);
+  return renderTemplate_('tickets/ui/Register', {
+    paymentQrDataUri: config.PaymentQrDataUri || '',
+    paymentInstructions: config.PaymentInstructions || ''
+  }, config.EventName || 'Registration');
 }
 
 /**

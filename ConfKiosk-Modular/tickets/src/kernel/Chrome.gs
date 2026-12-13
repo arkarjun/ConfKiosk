@@ -50,7 +50,8 @@ function kernelNavBar_(currentModule) {
 var KERNEL_REPO_URL_ = 'https://github.com/arkarjun/ConfKiosk';
 
 function kernelFooter_() {
-  return '<footer class="kernel-footer">Powered by <a target="_top" href="' + KERNEL_REPO_URL_ + '">ConfKiosk</a></footer>';
+  return '<footer class="kernel-footer">Powered by <a target="_top" href="' + KERNEL_REPO_URL_ + '">ConfKiosk</a>'
+    + ' ❤️ Proudly <a target="_top" href="' + KERNEL_REPO_URL_ + '">Open Source</a></footer>';
 }
 
 /** One short, plain-language line per module, for the landing page's

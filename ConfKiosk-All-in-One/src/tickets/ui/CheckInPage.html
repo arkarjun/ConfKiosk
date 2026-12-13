@@ -5,23 +5,66 @@
   <meta charset="utf-8">
   <?!= includeFile_('kernel/ui/Styles'); ?>
   <?!= includeFile_('tickets/ui/Styles'); ?>
+  <?!= includeFile_('tickets/ui/JsQr'); ?>
 </head>
 <body>
   <?!= kernelNavBar_('tickets'); ?>
   <main>
   <div class="card">
     <h1>Check-in</h1>
-    <p class="hint">Type the 6-character check-in code from the attendee's confirmation email or QR screen, then press Enter. Camera-based scanning is a future update.</p>
     <p class="hint">No Google sign-in needed here - just the check-in PIN an organiser gave you.</p>
+
     <div class="field">
       <label>Check-in PIN</label>
       <input type="password" id="pinInput" autocomplete="off">
     </div>
     <div class="field">
-      <label>Check-in code</label>
-      <input type="text" id="codeInput" class="code-input" maxlength="6" autocomplete="off" autofocus>
+      <label>Your name (optional - shown in the Log tab against each check-in you record)</label>
+      <input type="text" id="staffNameInput" autocomplete="off">
     </div>
-    <button id="checkInBtn" class="primary">Check in</button>
+
+    <? if (eventDates && eventDates.length) { ?>
+    <div class="field">
+      <label>Event day</label>
+      <select id="dayInput">
+        <? for (var i = 0; i < eventDates.length; i++) { ?>
+        <option value="<?= eventDates[i].date ?>"><?= eventDates[i].label ?></option>
+        <? } ?>
+      </select>
+    </div>
+    <? } ?>
+
+    <div class="mode-tabs">
+      <button type="button" class="mode-tab active" data-mode="code">Type code</button>
+      <button type="button" class="mode-tab" data-mode="qr">Scan QR</button>
+      <button type="button" class="mode-tab" data-mode="search">Search name/ID</button>
+    </div>
+
+    <div id="mode-code" class="mode-panel">
+      <p class="hint">Type the 6-character check-in code from the attendee's confirmation email or QR screen, then press Enter.</p>
+      <div class="field">
+        <label>Check-in code</label>
+        <input type="text" id="codeInput" class="code-input" maxlength="6" autocomplete="off">
+      </div>
+      <button id="checkInBtn" class="primary">Check in</button>
+    </div>
+
+    <div id="mode-qr" class="mode-panel" hidden>
+      <p class="hint">Point the camera at the attendee's QR code. It checks in automatically as soon as a code is read.</p>
+      <p id="qrUnsupported" class="message error" hidden>Camera scanning did not start on this device/browser (<span id="qrErrorDetail"></span>). Apps Script serves this page inside a restricted frame that some browsers block camera access from - this is outside our control. Use "Type code" or "Search name/ID" instead.</p>
+      <video id="qrVideo" style="width:100%; max-width:360px; border-radius:8px; display:none; background:#000;" playsinline muted></video>
+      <canvas id="qrCanvas" style="display:none;"></canvas>
+    </div>
+
+    <div id="mode-search" class="mode-panel" hidden>
+      <p class="hint">Type a name, email or registration ID (at least 2 characters), then tap the right person below.</p>
+      <div class="field">
+        <label>Search</label>
+        <input type="text" id="searchInput" autocomplete="off">
+      </div>
+      <div id="searchResults"></div>
+    </div>
+
     <div id="result" class="message" style="display:none; margin-top:16px;"></div>
   </div>
   </main>
@@ -29,14 +72,18 @@
 
   <script>
     var PIN_STORAGE_KEY = 'tickets_checkin_pin';
+    var NAME_STORAGE_KEY = 'tickets_checkin_staffname';
     var pinInput = document.getElementById('pinInput');
+    var staffNameInput = document.getElementById('staffNameInput');
     try {
       var savedPin = sessionStorage.getItem(PIN_STORAGE_KEY);
       if (savedPin) pinInput.value = savedPin;
+      var savedName = sessionStorage.getItem(NAME_STORAGE_KEY);
+      if (savedName) staffNameInput.value = savedName;
     } catch (err) { /* sessionStorage unavailable; just ask each time */ }
 
-    var input = document.getElementById('codeInput');
     var resultBox = document.getElementById('result');
+    var dayInput = document.getElementById('dayInput'); // null for a single-day event - no selector rendered
 
     function showResult(text, isError) {
       resultBox.textContent = text;
@@ -44,43 +91,187 @@
       resultBox.style.display = 'block';
     }
 
-    function submitCode() {
-      var code = input.value.trim();
+    function currentPin() {
       var pin = pinInput.value.trim();
+      if (pin) { try { sessionStorage.setItem(PIN_STORAGE_KEY, pin); } catch (err) { /* fine without it */ } }
+      return pin;
+    }
+    function currentStaffName() {
+      var name = staffNameInput.value.trim();
+      try { sessionStorage.setItem(NAME_STORAGE_KEY, name); } catch (err) { /* fine without it */ }
+      return name;
+    }
+    function currentDay() {
+      return dayInput ? dayInput.value : '';
+    }
+    function requirePin() {
+      var pin = currentPin();
+      if (!pin) { showResult('Enter the check-in PIN first.', true); pinInput.focus(); return null; }
+      return pin;
+    }
+
+    // ---- Mode switching ----
+    function showMode(mode) {
+      ['code', 'qr', 'search'].forEach(function (m) {
+        document.getElementById('mode-' + m).hidden = (m !== mode);
+      });
+      document.querySelectorAll('.mode-tab').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.mode === mode);
+      });
+      if (mode === 'qr') { startQrScanner(); } else { stopQrScanner(); }
+    }
+    document.querySelectorAll('.mode-tab').forEach(function (b) {
+      b.addEventListener('click', function () { showMode(b.dataset.mode); });
+    });
+
+    // ---- Mode 1: type the code ----
+    var codeInput = document.getElementById('codeInput');
+    function submitCode() {
+      var code = codeInput.value.trim();
       if (!code) return;
-      if (!pin) { showResult('Enter the check-in PIN first.', true); pinInput.focus(); return; }
+      var pin = requirePin();
+      if (!pin) return;
       var btn = document.getElementById('checkInBtn');
       btn.disabled = true;
       google.script.run
         .withSuccessHandler(function (res) {
           btn.disabled = false;
-          if (res.ok) {
-            try { sessionStorage.setItem(PIN_STORAGE_KEY, pin); } catch (err) { /* fine without it */ }
-            showResult('Checked in: ' + res.name + (res.ticketTypeId ? ' (' + res.ticketTypeId + ')' : ''), false);
-          } else {
-            showResult(res.error, true);
-          }
-          input.value = '';
-          input.focus();
+          showResult(res.ok ? ('Checked in: ' + res.name + (res.ticketTypeId ? ' (' + res.ticketTypeId + ')' : '')) : res.error, !res.ok);
+          codeInput.value = '';
+          codeInput.focus();
         })
         .withFailureHandler(function (err) {
           btn.disabled = false;
           showResult('Something went wrong: ' + err.message, true);
-          input.value = '';
-          input.focus();
         })
-        .ticketsCheckInByCode(code, pin);
+        .ticketsCheckInByCode(code, pin, currentDay(), currentStaffName());
+    }
+    document.getElementById('checkInBtn').addEventListener('click', submitCode);
+    codeInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); submitCode(); }
+    });
+    codeInput.addEventListener('input', function () {
+      codeInput.value = codeInput.value.toUpperCase();
+    });
+
+    // ---- Mode 2: camera QR scan ----
+    // Apps Script serves this page inside a cross-origin iframe that
+    // Google does not grant camera permission to by default - a known,
+    // currently-reported Apps Script restriction (getUserMedia fails
+    // with a Permissions Policy violation), not something fixable from
+    // this code. Fails visibly with a clear fallback message rather
+    // than a blank/frozen camera view, so staff are never stuck.
+    var qrStream = null;
+    var qrRafId = null;
+    function startQrScanner() {
+      var video = document.getElementById('qrVideo');
+      var canvas = document.getElementById('qrCanvas');
+      var unsupported = document.getElementById('qrUnsupported');
+      unsupported.hidden = true;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        document.getElementById('qrErrorDetail').textContent = 'camera API not available';
+        unsupported.hidden = false;
+        return;
+      }
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+        .then(function (stream) {
+          qrStream = stream;
+          video.srcObject = stream;
+          video.style.display = 'block';
+          video.play();
+          qrRafId = requestAnimationFrame(scanFrame);
+        })
+        .catch(function (err) {
+          document.getElementById('qrErrorDetail').textContent = (err && (err.message || err.name)) || 'permission denied';
+          unsupported.hidden = false;
+        });
+
+      function scanFrame() {
+        if (!qrStream) return;
+        if (video.readyState === video.HAVE_ENOUGH_DATA) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          var ctx = canvas.getContext('2d');
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          var imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          var decoded = (typeof jsQR === 'function') ? jsQR(imageData.data, imageData.width, imageData.height) : null;
+          if (decoded && decoded.data) {
+            codeInput.value = String(decoded.data).trim().toUpperCase();
+            showMode('code');
+            submitCode();
+            return; // stop scanning once a code is found; re-open "Scan QR" to scan again
+          }
+        }
+        qrRafId = requestAnimationFrame(scanFrame);
+      }
+    }
+    function stopQrScanner() {
+      if (qrRafId) cancelAnimationFrame(qrRafId);
+      qrRafId = null;
+      if (qrStream) {
+        qrStream.getTracks().forEach(function (t) { t.stop(); });
+        qrStream = null;
+      }
+      var video = document.getElementById('qrVideo');
+      video.style.display = 'none';
+      video.srcObject = null;
     }
 
-    document.getElementById('checkInBtn').addEventListener('click', submitCode);
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        submitCode();
-      }
-    });
-    input.addEventListener('input', function () {
-      input.value = input.value.toUpperCase();
+    // ---- Mode 3: search by name/ID ----
+    var searchInput = document.getElementById('searchInput');
+    var searchResultsEl = document.getElementById('searchResults');
+    var searchDebounce = null;
+    function runSearch() {
+      var pin = requirePin();
+      if (!pin) return;
+      var q = searchInput.value.trim();
+      searchResultsEl.innerHTML = '';
+      if (q.length < 2) return;
+      google.script.run
+        .withSuccessHandler(function (matches) {
+          searchResultsEl.innerHTML = '';
+          if (!matches.length) {
+            var p = document.createElement('p');
+            p.className = 'hint';
+            p.textContent = 'No match.';
+            searchResultsEl.appendChild(p);
+            return;
+          }
+          matches.forEach(function (m) {
+            var row = document.createElement('div');
+            row.className = 'card';
+            row.style.marginBottom = '8px';
+            var label = document.createElement('div');
+            label.textContent = m.name + (m.email ? ' - ' + m.email : '') + ' (' + m.ticketTypeId + ')';
+            var btn = document.createElement('button');
+            btn.className = 'primary';
+            btn.textContent = 'Check in';
+            btn.onclick = function () {
+              btn.disabled = true;
+              google.script.run
+                .withSuccessHandler(function (res) {
+                  btn.disabled = false;
+                  showResult(res.ok ? ('Checked in: ' + res.name + (res.ticketTypeId ? ' (' + res.ticketTypeId + ')' : '')) : res.error, !res.ok);
+                })
+                .withFailureHandler(function (err) {
+                  btn.disabled = false;
+                  showResult('Something went wrong: ' + err.message, true);
+                })
+                .ticketsCheckInById(m.registrationId, pin, currentDay(), currentStaffName());
+            };
+            row.appendChild(label);
+            row.appendChild(btn);
+            searchResultsEl.appendChild(row);
+          });
+        })
+        .withFailureHandler(function (err) {
+          showResult('Search failed: ' + err.message, true);
+        })
+        .ticketsCheckInSearch(q, pin);
+    }
+    searchInput.addEventListener('input', function () {
+      clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(runSearch, 300);
     });
   </script>
 </body>

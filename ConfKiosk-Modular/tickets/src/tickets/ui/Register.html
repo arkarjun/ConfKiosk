@@ -9,7 +9,7 @@
 <body>
   <?!= kernelNavBar_('tickets'); ?>
   <main>
-  <div class="card">
+  <div class="card" id="reg-card">
     <h1>Register</h1>
     <div id="message" class="message" style="display:none;"></div>
     <form id="reg-form">
@@ -39,15 +39,54 @@
     </form>
     <button type="button" id="registerNewBtn" class="secondary" style="display:none;">Register New</button>
   </div>
+
+  <div class="card" id="payment-card" style="display:none;">
+    <h1>Payment</h1>
+    <p>Amount due: <strong id="paymentAmount"></strong></p>
+    <? if (paymentQrDataUri) { ?>
+      <img src="<?!= paymentQrDataUri ?>" alt="Payment QR code" class="payment-qr">
+    <? } else { ?>
+      <p class="hint">No payment QR code has been set up yet. Please contact the organisers before paying.</p>
+    <? } ?>
+    <? if (paymentInstructions) { ?>
+      <p class="hint payment-instructions"><?= paymentInstructions ?></p>
+    <? } ?>
+    <div id="paymentMessage" class="message" style="display:none;"></div>
+    <form id="payment-form">
+      <div class="field">
+        <label>Payment reference number (UTR)</label>
+        <input type="text" id="paymentRef" required>
+      </div>
+      <div class="field">
+        <label>UPI ID or phone number you paid from</label>
+        <input type="text" id="senderId" required>
+      </div>
+      <button type="submit" id="paymentSubmitBtn" class="primary">I've paid</button>
+    </form>
+  </div>
+
+  <div class="card" id="pending-card" style="display:none;">
+    <h1>Registration pending verification</h1>
+    <p id="pendingMessage"></p>
+    <button type="button" id="registerNewBtn2" class="secondary">Register New</button>
+  </div>
   </main>
   <?!= kernelFooter_(); ?>
 
   <script>
     var basePrice = 0;
     var appliedDiscount = 0;
+    var currentRegistrationId = '';
 
     function showMessage(text, isError) {
       var el = document.getElementById('message');
+      el.textContent = text;
+      el.className = 'message ' + (isError ? 'error' : 'success');
+      el.style.display = 'block';
+    }
+
+    function showPaymentMessage(text, isError) {
+      var el = document.getElementById('paymentMessage');
       el.textContent = text;
       el.className = 'message ' + (isError ? 'error' : 'success');
       el.style.display = 'block';
@@ -160,7 +199,10 @@
               document.getElementById('reg-form').style.display = 'none';
               document.getElementById('registerNewBtn').style.display = 'inline-block';
             } else {
-              showMessage('Almost done - payment step is coming in the next build phase (amount: Rs. ' + result.amount + ').', false);
+              currentRegistrationId = result.registrationId;
+              document.getElementById('paymentAmount').textContent = 'Rs. ' + result.amount;
+              document.getElementById('reg-card').style.display = 'none';
+              document.getElementById('payment-card').style.display = 'block';
             }
           } else {
             showMessage(result.error, true);
@@ -174,12 +216,53 @@
         .ticketsSubmitRegistration(formData);
     });
 
-    document.getElementById('registerNewBtn').addEventListener('click', function () {
+    document.getElementById('payment-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var btn = document.getElementById('paymentSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Submitting…';
+
+      var paymentRef = document.getElementById('paymentRef').value.trim();
+      var senderId = document.getElementById('senderId').value.trim();
+
+      google.script.run
+        .withSuccessHandler(function (result) {
+          btn.disabled = false;
+          btn.textContent = "I've paid";
+          if (result.ok) {
+            document.getElementById('payment-card').style.display = 'none';
+            document.getElementById('pending-card').style.display = 'block';
+            document.getElementById('pendingMessage').textContent =
+              'Thanks. Your registration is logged and pending verification. You will receive your ticket by email within '
+              + result.delayHours + ' hours of us verifying your payment.'
+              + (result.supportEmail ? ' If you have not heard from us by then, contact ' + result.supportEmail + '.' : '');
+          } else {
+            showPaymentMessage(result.error, true);
+          }
+        })
+        .withFailureHandler(function (err) {
+          btn.disabled = false;
+          btn.textContent = "I've paid";
+          showPaymentMessage('Something went wrong: ' + err.message, true);
+        })
+        .ticketsSubmitPaymentProof(currentRegistrationId, paymentRef, senderId);
+    });
+
+    function startNewRegistration() {
       var form = document.getElementById('reg-form');
       form.reset();
+      document.getElementById('reg-card').style.display = 'block';
       form.style.display = 'block';
       document.getElementById('registerNewBtn').style.display = 'none';
       document.getElementById('message').style.display = 'none';
+
+      document.getElementById('payment-card').style.display = 'none';
+      document.getElementById('paymentMessage').style.display = 'none';
+      document.getElementById('payment-form').reset();
+
+      document.getElementById('pending-card').style.display = 'none';
+
+      currentRegistrationId = '';
 
       var hint = document.getElementById('couponMessage');
       hint.textContent = '';
@@ -192,7 +275,10 @@
         basePrice = Number(select.options[0].dataset.price);
       }
       updatePriceDisplay();
-    });
+    }
+
+    document.getElementById('registerNewBtn').addEventListener('click', startNewRegistration);
+    document.getElementById('registerNewBtn2').addEventListener('click', startNewRegistration);
   </script>
 </body>
 </html>

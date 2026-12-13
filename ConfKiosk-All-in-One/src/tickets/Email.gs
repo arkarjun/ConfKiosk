@@ -1,25 +1,19 @@
 /** Marks a registration Confirmed, generates its check-in code + QR, and emails it. */
 function ticketsConfirmRegistration_(ss, registrationId) {
   var sheet = getSheetOrThrow_(ss, SHEET_REGISTRATIONS);
-  var rows = sheet.getDataRange().getValues();
-  for (var i = 1; i < rows.length; i++) {
-    if (rows[i][0] === registrationId) {
-      var answers = JSON.parse(rows[i][6] || '{}');
-      var email = answers.email;
-      var name = answers.name || 'there';
+  var found = findRowByHeader_(sheet, 'RegistrationId', registrationId);
+  if (!found) return;
 
-      var checkInCode = ticketsGenerateCheckInCode_(ss);
+  var email = found.row.email;
+  var name = found.row.name || 'there';
 
-      sheet.getRange(i + 1, 6).setValue('Confirmed');
-      var qrUrl = ticketsGenerateQrDataUri_(checkInCode); // self-generated SVG, see QrCode.gs - no external API call
-      sheet.getRange(i + 1, 8).setValue(qrUrl);
-      sheet.getRange(i + 1, 12).setValue(checkInCode);
+  var checkInCode = ticketsGenerateCheckInCode_(ss);
+  var qrUrl = ticketsGenerateQrDataUri_(checkInCode); // self-generated SVG, see QrCode.gs - no external API call
 
-      if (email) ticketsSendConfirmationEmail_(ss, email, name, checkInCode, qrUrl);
-      log_(ss, 'tickets', 'system', 'registration_confirmed', registrationId + ' (code ' + checkInCode + ')');
-      return;
-    }
-  }
+  setRowByHeader_(sheet, found.rowNumber, { Status: 'Confirmed', QRCode: qrUrl, CheckInCode: checkInCode });
+
+  if (email) ticketsSendConfirmationEmail_(ss, email, name, checkInCode, qrUrl);
+  log_(ss, 'tickets', 'system', 'registration_confirmed', registrationId + ' (code ' + checkInCode + ')');
 }
 
 /**

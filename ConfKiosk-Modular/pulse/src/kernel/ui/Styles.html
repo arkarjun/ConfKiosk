@@ -118,4 +118,24 @@
   .kernel-landing-card:hover { border-color: var(--accent); transform: translateY(-2px); }
   .kernel-landing-card .name { font-size: 19px; font-weight: 700; text-transform: capitalize; margin: 0 0 6px; }
   .kernel-landing-card .desc { color: var(--muted); font-size: 14px; margin: 0; }
+
+  /* ---- Admin sidebar layout: an admin page split into a left-hand
+     nav and a main panel showing one section at a time (Certify and
+     Tickets both use this; add a module's own section names as
+     .sidebar-link buttons with data-section + matching #section-<name>
+     elements, toggled on and off with the hidden attribute). ---- */
+  .admin-layout { display: flex; gap: 24px; align-items: flex-start; }
+  .admin-sidebar { flex: none; width: 190px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 16px; }
+  .sidebar-link {
+    background: none; color: var(--ink); border: none; text-align: left;
+    font-weight: 500; padding: 10px 12px; border-radius: 8px;
+  }
+  .sidebar-link:hover { background: var(--accent-soft); }
+  .sidebar-link.active { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .admin-main { flex: 1; min-width: 0; }
+  .admin-section[hidden] { display: none; }
+  @media (max-width: 760px) {
+    .admin-layout { flex-direction: column; }
+    .admin-sidebar { width: auto; flex-direction: row; position: static; }
+  }
 </style>

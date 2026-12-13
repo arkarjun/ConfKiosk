@@ -86,24 +86,16 @@ function setupEverything() {
   ss.setActiveSheet(ss.getSheetByName('ReadMe'));
   ss.moveActiveSheet(1);
 
+  // No confirmation email on first setup any more - MailApp has a
+  // shared daily quota with the emails that actually matter (ticket
+  // confirmations, certificates, Pulse requests), and every "next
+  // steps" point below is already covered by the ReadMe tab this same
+  // run writes and by each project's own README.md. The Sheet URL is
+  // still easy to find without an email: Logger.log below (visible in
+  // the Apps Script editor's execution transcript right after running
+  // this), the Log tab's own row, or the landing page's Sheet-link
+  // card once a deployment exists.
   var url = ss.getUrl();
-  if (created) {
-    MailApp.sendEmail({
-      to: Session.getEffectiveUser().getEmail(),
-      subject: 'ConfKiosk: your event sheet is ready',
-      body: 'Your ConfKiosk sheet has been created:\n' + url + '\n\n' +
-        'Next steps:\n' +
-        '1. Open it - start with the ReadMe tab, then fill in Config and each module\'s own tabs for your event.\n' +
-        '2. Add your own email (already there) and any co-organisers to the Admins tab.\n' +
-        '3. Back in the Apps Script editor, create TWO deployments (Deploy > New deployment, twice):\n' +
-        '   - Public: Execute as Me, Who has access: Anyone. This is your participant-facing link.\n' +
-        '   - Admin: Execute as the user accessing the web app, Who has access: Anyone with a Google\n' +
-        '     account. Each admin additionally needs Sheet edit access, since the code now runs as them.\n' +
-        '   Paste the admin deployment\'s URL into the Config tab\'s AdminDeploymentUrl row.\n' +
-        '4. If you plan to use check-in, set a check-in PIN (setCheckinPin_ from the editor, or the\n' +
-        '   admin page once built) - check-in staff enter this PIN instead of signing in to Google.\n'
-    });
-  }
 
   log_(ss, 'kernel', Session.getEffectiveUser().getEmail(), created ? 'setup (new sheet)' : 'setup (re-run)', url);
   Logger.log('ConfKiosk Sheet: ' + url);

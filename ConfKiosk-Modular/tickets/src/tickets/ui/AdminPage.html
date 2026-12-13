@@ -8,79 +8,516 @@
 </head>
 <body>
   <?!= kernelNavBar_('tickets'); ?>
-  <main>
+  <div class="admin-layout">
+    <nav class="admin-sidebar">
+      <button type="button" class="sidebar-link active" data-section="settings">Event settings</button>
+      <button type="button" class="sidebar-link" data-section="types">Ticket types</button>
+      <button type="button" class="sidebar-link" data-section="coupons">Coupons</button>
+      <button type="button" class="sidebar-link" data-section="registrations">Registrations</button>
+    </nav>
+    <main class="admin-main">
+  <h1>Tickets - Admin</h1>
+  <div class="sub">Signed in as <?= adminEmail ?></div>
 
-  <div class="card">
-    <div class="stat-label">Confirmed registrations</div>
-    <div class="stat" id="count">-</div>
-  </div>
+  <section id="section-settings" class="admin-section card">
+    <h2>Event settings</h2>
+    <div id="settingsMessage" class="message" style="display:none;"></div>
 
-  <div class="card">
-    <h1>Generate coupon</h1>
+    <div class="field"><label>Event name</label><input type="text" id="s_eventName"></div>
+    <div class="field"><label>Sender name (confirmation emails)</label><input type="text" id="s_senderName"></div>
+    <div class="field"><label>Reply-to email</label><input type="email" id="s_replyTo"></div>
+    <div class="field"><label>Email intro</label><textarea id="s_emailIntro"></textarea></div>
+    <div class="field"><label>Email note (optional)</label><textarea id="s_emailNote"></textarea></div>
 
+    <h3>Payment (manual verification)</h3>
     <div class="field">
-      <label>Type</label>
-      <select id="couponMode">
-        <option value="batch">Batch - many distinct one-time codes</option>
-        <option value="shared">Shared - one code, usable many times (for bulk sharing)</option>
-      </select>
+      <label>Payment QR code image</label>
+      <div id="qrStatus" class="hint"></div>
+      <img id="qrPreview" class="qr-preview" style="display:none;">
+      <input type="file" id="qrFile" accept="image/png,image/jpeg,image/webp">
+      <button type="button" id="saveQrBtn" class="secondary">Upload QR image</button>
+      <div id="qrMessage" class="hint"></div>
     </div>
+    <div class="field"><label>Payment instructions (shown above the QR code)</label><textarea id="s_paymentInstructions"></textarea></div>
+    <div class="field"><label>Email delay (hours) - shown to registrants after they submit payment proof</label><input type="number" id="s_paymentDelayHours" min="0"></div>
+    <div class="field"><label>Support email (shown if the ticket has not arrived in time)</label><input type="email" id="s_supportEmail"></div>
 
-    <div id="batchFields">
-      <div class="field"><label>Prefix</label><input id="batchPrefix" value="SPEAKER"></div>
-      <div class="field"><label>How many codes</label><input id="batchCount" type="number" value="10"></div>
-      <div class="field"><label>Discount %</label><input id="batchDiscount" type="number" value="100"></div>
+    <h3>Check-in (multi-day events)</h3>
+    <p class="hint">Leave both as they are (blank / 1) for a single-day event - check-in then uses one shared "checked in" status, exactly as before this setting existed. Fill both in to let the check-in page check attendees in separately on each day of the event.</p>
+    <div class="field"><label>Event start date</label><input type="date" id="s_eventStartDate"></div>
+    <div class="field"><label>Number of event days</label><input type="number" id="s_eventDays" min="1" value="1"></div>
+
+    <button type="button" id="saveSettingsBtn" class="primary">Save settings</button>
+  </section>
+
+  <section id="section-types" class="admin-section" hidden>
+    <div class="card">
+      <h2>Ticket types</h2>
+      <table id="typesTable">
+        <thead><tr><th>ID</th><th>Name</th><th>Price</th><th>Active</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
     </div>
+    <div class="card">
+      <h3>Add a ticket type</h3>
+      <div class="field"><label>ID (short, no spaces, e.g. early-bird)</label><input type="text" id="newTypeId"></div>
+      <div class="field"><label>Name</label><input type="text" id="newTypeName"></div>
+      <div class="field"><label>Price</label><input type="number" id="newTypePrice" min="0" value="0"></div>
+      <button type="button" id="addTypeBtn" class="primary">Add ticket type</button>
+      <div id="typesMessage" class="hint"></div>
+    </div>
+  </section>
 
-    <div id="sharedFields" style="display:none;">
+  <section id="section-coupons" class="admin-section" hidden>
+    <div class="card">
+      <h2>Generate coupon</h2>
+
       <div class="field">
-        <label>Code (optional)</label>
-        <input id="sharedCode" placeholder="Leave blank to auto-generate, e.g. EARLYBIRD50">
+        <label>Type</label>
+        <select id="couponMode">
+          <option value="batch">Batch - many distinct one-time codes</option>
+          <option value="shared">Shared - one code, usable many times (for bulk sharing)</option>
+        </select>
       </div>
-      <div class="field"><label>Max uses - how many people can use this one code</label><input id="sharedMaxUses" type="number" value="50"></div>
-      <div class="field"><label>Discount %</label><input id="sharedDiscount" type="number" value="20"></div>
+
+      <div id="batchFields">
+        <div class="field"><label>Prefix</label><input id="batchPrefix" value="SPEAKER"></div>
+        <div class="field"><label>How many codes</label><input id="batchCount" type="number" value="10"></div>
+        <div class="field"><label>Discount %</label><input id="batchDiscount" type="number" value="100"></div>
+      </div>
+
+      <div id="sharedFields" style="display:none;">
+        <div class="field">
+          <label>Code (optional)</label>
+          <input id="sharedCode" placeholder="Leave blank to auto-generate, e.g. EARLYBIRD50">
+        </div>
+        <div class="field"><label>Max uses - how many people can use this one code</label><input id="sharedMaxUses" type="number" value="50"></div>
+        <div class="field"><label>Discount %</label><input id="sharedDiscount" type="number" value="20"></div>
+      </div>
+
+      <button id="generateBtn" class="primary">Generate</button>
+      <pre id="couponResult" style="white-space:pre-wrap; font-size:12px;"></pre>
+    </div>
+  </section>
+
+  <section id="section-registrations" class="admin-section" hidden>
+    <div class="card">
+      <div class="stat-label">Confirmed registrations</div>
+      <div class="stat" id="count">-</div>
     </div>
 
-    <button id="generateBtn" class="primary">Generate</button>
-    <pre id="couponResult" style="white-space:pre-wrap; font-size:12px;"></pre>
-  </div>
+    <div class="card">
+      <h2>Awaiting payment</h2>
+      <p class="hint">The registrant has not yet submitted a payment reference.</p>
+      <table id="awaitingPaymentTable">
+        <thead><tr><th>ID</th><th>Since</th><th>Amount</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
 
-  <div class="card">
-    <h1>Pending payment</h1>
-    <table id="pendingTable">
-      <thead><tr><th>ID</th><th>Since</th><th>Amount</th><th></th></tr></thead>
-      <tbody></tbody>
-    </table>
-  </div>
+    <div class="card">
+      <h2>Awaiting verification</h2>
+      <p class="hint">The registrant has submitted a payment reference - check it against your bank/UPI statement, then confirm or reject.</p>
+      <table id="awaitingVerificationTable">
+        <thead><tr><th>ID</th><th>Since</th><th>Amount</th><th>Ref</th><th>Sender</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
 
-  </main>
+    <div class="card">
+      <h2>All registrations</h2>
+      <p class="hint">Every registration, with each registration question (including any you have added) as its own readable column, plus one Yes/No column per event day once multi-day check-in is configured above. Use the search box for a quick lookup across every column, or type into a column's own box underneath its heading to narrow by just that field.</p>
+      <div class="search-row">
+        <input type="text" id="allRegSearch" placeholder="Search all columns…">
+        <button type="button" class="secondary" id="resetRegFiltersBtn">Reset filters</button>
+      </div>
+      <div class="table-scroll">
+        <table id="allRegistrationsTable">
+          <thead>
+            <tr id="allRegHeaderRow"></tr>
+            <tr id="allRegFilterRow"></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+    </main>
+  </div>
   <?!= kernelFooter_(); ?>
 
   <script>
-    google.script.run.withSuccessHandler(function (data) {
-      document.getElementById('count').textContent = data.confirmedCount;
-      var tbody = document.querySelector('#pendingTable tbody');
-      data.pending.forEach(function (r) {
+    var pendingQrDataUri = '';
+
+    function showSection(name) {
+      ['settings', 'types', 'coupons', 'registrations'].forEach(function (s) {
+        document.getElementById('section-' + s).hidden = (s !== name);
+      });
+      document.querySelectorAll('.sidebar-link').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.section === name);
+      });
+    }
+
+    function loadSettings() {
+      google.script.run.withSuccessHandler(function (s) {
+        document.getElementById('s_eventName').value = s.eventName;
+        document.getElementById('s_senderName').value = s.senderName;
+        document.getElementById('s_replyTo').value = s.replyTo;
+        document.getElementById('s_emailIntro').value = s.emailIntro;
+        document.getElementById('s_emailNote').value = s.emailNote;
+        document.getElementById('s_paymentInstructions').value = s.paymentInstructions;
+        document.getElementById('s_paymentDelayHours').value = s.paymentDelayHours;
+        document.getElementById('s_supportEmail').value = s.supportEmail;
+        document.getElementById('qrStatus').textContent = s.hasPaymentQr ? 'A QR code is currently saved.' : 'No QR code saved yet.';
+        document.getElementById('s_eventStartDate').value = s.eventStartDate;
+        document.getElementById('s_eventDays').value = s.eventDays;
+      }).withFailureHandler(function (err) {
+        document.getElementById('settingsMessage').textContent = 'Could not load settings: ' + err.message;
+        document.getElementById('settingsMessage').className = 'message error';
+        document.getElementById('settingsMessage').style.display = 'block';
+      }).ticketsAdminGetSettings();
+    }
+
+    function saveSettings() {
+      var btn = document.getElementById('saveSettingsBtn');
+      var msg = document.getElementById('settingsMessage');
+      btn.disabled = true;
+      var payload = {
+        eventName: document.getElementById('s_eventName').value,
+        senderName: document.getElementById('s_senderName').value,
+        replyTo: document.getElementById('s_replyTo').value,
+        emailIntro: document.getElementById('s_emailIntro').value,
+        emailNote: document.getElementById('s_emailNote').value,
+        paymentInstructions: document.getElementById('s_paymentInstructions').value,
+        paymentDelayHours: Number(document.getElementById('s_paymentDelayHours').value),
+        supportEmail: document.getElementById('s_supportEmail').value,
+        eventStartDate: document.getElementById('s_eventStartDate').value,
+        eventDays: Number(document.getElementById('s_eventDays').value)
+      };
+      google.script.run
+        .withSuccessHandler(function (result) {
+          btn.disabled = false;
+          msg.textContent = result.ok ? 'Saved.' : result.error;
+          msg.className = 'message ' + (result.ok ? 'success' : 'error');
+          msg.style.display = 'block';
+        })
+        .withFailureHandler(function (err) {
+          btn.disabled = false;
+          msg.textContent = 'Something went wrong: ' + err.message;
+          msg.className = 'message error';
+          msg.style.display = 'block';
+        })
+        .ticketsAdminSaveSettings(payload);
+    }
+
+    function saveQr() {
+      var msg = document.getElementById('qrMessage');
+      if (!pendingQrDataUri) {
+        msg.textContent = 'Choose an image first.';
+        return;
+      }
+      var btn = document.getElementById('saveQrBtn');
+      btn.disabled = true;
+      google.script.run
+        .withSuccessHandler(function (result) {
+          btn.disabled = false;
+          if (result.ok) {
+            msg.textContent = 'Saved.';
+            document.getElementById('qrStatus').textContent = 'A QR code is currently saved.';
+          } else {
+            msg.textContent = result.error;
+          }
+        })
+        .withFailureHandler(function (err) {
+          btn.disabled = false;
+          msg.textContent = 'Something went wrong: ' + err.message;
+        })
+        .ticketsAdminSavePaymentQr(pendingQrDataUri);
+    }
+
+    function loadTypes() {
+      google.script.run.withSuccessHandler(function (types) {
+        var tbody = document.querySelector('#typesTable tbody');
+        tbody.innerHTML = '';
+        types.forEach(function (t) {
+          var tr = document.createElement('tr');
+
+          var idCell = document.createElement('td'); idCell.textContent = t.id;
+
+          var nameCell = document.createElement('td');
+          var nameInput = document.createElement('input');
+          nameInput.type = 'text'; nameInput.value = t.name;
+          nameCell.appendChild(nameInput);
+
+          var priceCell = document.createElement('td');
+          var priceInput = document.createElement('input');
+          priceInput.type = 'number'; priceInput.min = '0'; priceInput.value = t.price;
+          priceCell.appendChild(priceInput);
+
+          var activeCell = document.createElement('td');
+          var activeInput = document.createElement('input');
+          activeInput.type = 'checkbox'; activeInput.checked = t.active;
+          activeCell.appendChild(activeInput);
+
+          var actionCell = document.createElement('td');
+          var saveBtn = document.createElement('button');
+          saveBtn.className = 'secondary';
+          saveBtn.textContent = 'Save';
+          saveBtn.onclick = function () {
+            saveBtn.disabled = true;
+            google.script.run
+              .withSuccessHandler(function (result) {
+                saveBtn.disabled = false;
+                if (!result.ok) alert(result.error);
+              })
+              .withFailureHandler(function (err) { saveBtn.disabled = false; alert(err.message); })
+              .ticketsAdminUpdateTicketType(t.id, nameInput.value, Number(priceInput.value), activeInput.checked);
+          };
+          actionCell.appendChild(saveBtn);
+
+          tr.appendChild(idCell); tr.appendChild(nameCell); tr.appendChild(priceCell); tr.appendChild(activeCell); tr.appendChild(actionCell);
+          tbody.appendChild(tr);
+        });
+      }).withFailureHandler(function (err) {
+        document.getElementById('typesMessage').textContent = 'Could not load ticket types: ' + err.message;
+        document.getElementById('typesMessage').className = 'hint error';
+      }).ticketsAdminGetTicketTypes();
+    }
+
+    function addType() {
+      var id = document.getElementById('newTypeId').value;
+      var name = document.getElementById('newTypeName').value;
+      var price = Number(document.getElementById('newTypePrice').value);
+      var msg = document.getElementById('typesMessage');
+      google.script.run
+        .withSuccessHandler(function (result) {
+          if (result.ok) {
+            document.getElementById('newTypeId').value = '';
+            document.getElementById('newTypeName').value = '';
+            document.getElementById('newTypePrice').value = '0';
+            msg.textContent = 'Added.';
+            msg.className = 'hint success';
+            loadTypes();
+          } else {
+            msg.textContent = result.error;
+            msg.className = 'hint error';
+          }
+        })
+        .withFailureHandler(function (err) {
+          msg.textContent = 'Something went wrong: ' + err.message;
+          msg.className = 'hint error';
+        })
+        .ticketsAdminAddTicketType(id, name, price);
+    }
+
+    function loadRegistrations() {
+      google.script.run.withSuccessHandler(function (data) {
+        document.getElementById('count').textContent = data.confirmedCount;
+
+        var apBody = document.querySelector('#awaitingPaymentTable tbody');
+        apBody.innerHTML = '';
+        data.awaitingPayment.forEach(function (r) {
+          var tr = document.createElement('tr');
+          var idCell = document.createElement('td'); idCell.textContent = r.id;
+          var sinceCell = document.createElement('td'); sinceCell.textContent = r.since;
+          var amountCell = document.createElement('td'); amountCell.textContent = 'Rs. ' + r.amount;
+          var actionCell = document.createElement('td');
+          var btn = document.createElement('button');
+          btn.className = 'secondary';
+          btn.textContent = 'Cancel';
+          btn.onclick = function () {
+            btn.disabled = true;
+            google.script.run
+              .withSuccessHandler(function () { loadRegistrations(); })
+              .withFailureHandler(function (err) { alert(err.message); btn.disabled = false; })
+              .ticketsReleaseRegistration(r.id);
+          };
+          actionCell.appendChild(btn);
+          tr.appendChild(idCell); tr.appendChild(sinceCell); tr.appendChild(amountCell); tr.appendChild(actionCell);
+          apBody.appendChild(tr);
+        });
+
+        var avBody = document.querySelector('#awaitingVerificationTable tbody');
+        avBody.innerHTML = '';
+        data.awaitingVerification.forEach(function (r) {
+          var tr = document.createElement('tr');
+          var idCell = document.createElement('td'); idCell.textContent = r.id;
+          var sinceCell = document.createElement('td'); sinceCell.textContent = r.since;
+          var amountCell = document.createElement('td'); amountCell.textContent = 'Rs. ' + r.amount;
+          var refCell = document.createElement('td'); refCell.textContent = r.paymentRef;
+          var senderCell = document.createElement('td'); senderCell.textContent = r.senderId;
+          var actionCell = document.createElement('td');
+
+          var confirmBtn = document.createElement('button');
+          confirmBtn.className = 'primary';
+          confirmBtn.textContent = 'Confirm';
+          confirmBtn.onclick = function () {
+            confirmBtn.disabled = true;
+            google.script.run
+              .withSuccessHandler(function (result) {
+                if (result.ok) { loadRegistrations(); } else { alert(result.error); confirmBtn.disabled = false; }
+              })
+              .withFailureHandler(function (err) { alert(err.message); confirmBtn.disabled = false; })
+              .ticketsConfirmPayment(r.id);
+          };
+
+          var rejectBtn = document.createElement('button');
+          rejectBtn.className = 'secondary';
+          rejectBtn.textContent = 'Reject';
+          rejectBtn.onclick = function () {
+            rejectBtn.disabled = true;
+            google.script.run
+              .withSuccessHandler(function () { loadRegistrations(); })
+              .withFailureHandler(function (err) { alert(err.message); rejectBtn.disabled = false; })
+              .ticketsReleaseRegistration(r.id);
+          };
+
+          actionCell.appendChild(confirmBtn);
+          actionCell.appendChild(rejectBtn);
+          tr.appendChild(idCell); tr.appendChild(sinceCell); tr.appendChild(amountCell);
+          tr.appendChild(refCell); tr.appendChild(senderCell); tr.appendChild(actionCell);
+          avBody.appendChild(tr);
+        });
+      }).withFailureHandler(function (err) {
+        alert('Could not load registrations: ' + err.message);
+      }).ticketsGetAdminSummary();
+
+      loadAllRegistrations();
+    }
+
+    /**
+     * The "All registrations" table: fixed columns (date, ticket type,
+     * status, etc.) plus one dynamic column per live Tickets_Questions
+     * entry, one dynamic Yes/No column per live Certify certificate
+     * type ([] if Certify is not installed), and one dynamic Yes/No
+     * column per configured event day ([] for a single-day event), so
+     * a question/certificate type/event day an admin adds, renames or
+     * removes shows up here without any code change. allRegCols/
+     * allRegData are module-level so the search box and each column's
+     * own filter box can re-filter without a round trip to the server.
+     */
+    var allRegCols = [];
+    var allRegData = { questions: [], certs: [], checkinDays: [], registrations: [] };
+
+    function loadAllRegistrations() {
+      google.script.run.withSuccessHandler(function (data) {
+        renderAllRegistrationsTable(data.questions, data.certs || [], data.checkinDays || [], data.registrations);
+      }).withFailureHandler(function (err) {
+        alert('Could not load the registrations list: ' + err.message);
+      }).ticketsAdminListRegistrations();
+    }
+
+    function allRegCellValue(reg, key) {
+      if (key.indexOf('q:') === 0) {
+        var v = reg.answers[key.slice(2)];
+        return (v === undefined || v === null) ? '' : String(v);
+      }
+      if (key.indexOf('cert:') === 0) {
+        return (reg.certificates && reg.certificates[key.slice(5)]) ? 'Yes' : 'No';
+      }
+      if (key.indexOf('day:') === 0) {
+        return (reg.checkins && reg.checkins[key.slice(4)]) ? 'Yes' : 'No';
+      }
+      if (key === 'checkedIn') return reg.checkedIn ? 'Yes' : 'No';
+      if (key === 'price') return 'Rs. ' + reg.price;
+      var raw = reg[key];
+      return (raw === undefined || raw === null) ? '' : String(raw);
+    }
+
+    function renderAllRegistrationsTable(questions, certs, checkinDays, registrations) {
+      allRegData = { questions: questions, certs: certs, checkinDays: checkinDays, registrations: registrations };
+      allRegCols = [
+        { key: 'timestamp', label: 'Date' },
+        { key: 'ticketTypeId', label: 'Ticket type' },
+        { key: 'status', label: 'Status' },
+        { key: 'price', label: 'Price' },
+        { key: 'couponCode', label: 'Coupon' },
+        { key: 'checkedIn', label: 'Checked in' },
+        { key: 'checkInCode', label: 'Check-in code' },
+        { key: 'paymentRef', label: 'Payment ref' },
+        { key: 'senderId', label: 'Sender id' }
+      ].concat(questions.map(function (q) { return { key: 'q:' + q.id, label: q.label }; }))
+       .concat(certs.map(function (c) { return { key: 'cert:' + c.id, label: 'Certificate: ' + c.label }; }))
+       .concat(checkinDays.map(function (d) { return { key: 'day:' + d.date, label: d.label }; }));
+
+      var headerRow = document.getElementById('allRegHeaderRow');
+      var filterRow = document.getElementById('allRegFilterRow');
+      headerRow.innerHTML = '';
+      filterRow.innerHTML = '';
+
+      allRegCols.forEach(function (col) {
+        var th = document.createElement('th');
+        th.textContent = col.label;
+        headerRow.appendChild(th);
+
+        var filterCell = document.createElement('th');
+        var input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'filter-input';
+        input.placeholder = 'Filter…';
+        input.dataset.colKey = col.key;
+        input.addEventListener('input', applyRegistrationFilters);
+        filterCell.appendChild(input);
+        filterRow.appendChild(filterCell);
+      });
+
+      renderAllRegistrationRows(registrations);
+    }
+
+    function renderAllRegistrationRows(registrations) {
+      var tbody = document.querySelector('#allRegistrationsTable tbody');
+      tbody.innerHTML = '';
+      if (!registrations.length) {
         var tr = document.createElement('tr');
-        var idCell = document.createElement('td'); idCell.textContent = r.id;
-        var sinceCell = document.createElement('td'); sinceCell.textContent = r.since;
-        var amountCell = document.createElement('td'); amountCell.textContent = 'Rs. ' + r.amount;
-        var actionCell = document.createElement('td');
-        var btn = document.createElement('button');
-        btn.className = 'secondary';
-        btn.textContent = 'Release';
-        btn.onclick = function () {
-          btn.disabled = true;
-          google.script.run
-            .withSuccessHandler(function () { location.reload(); })
-            .withFailureHandler(function (err) { alert(err.message); btn.disabled = false; })
-            .ticketsReleaseRegistration(r.id);
-        };
-        actionCell.appendChild(btn);
-        tr.appendChild(idCell); tr.appendChild(sinceCell); tr.appendChild(amountCell); tr.appendChild(actionCell);
+        var td = document.createElement('td');
+        td.colSpan = allRegCols.length || 1;
+        td.className = 'hint';
+        td.textContent = 'No registrations match.';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+      registrations.forEach(function (reg) {
+        var tr = document.createElement('tr');
+        allRegCols.forEach(function (col) {
+          var td = document.createElement('td');
+          td.textContent = allRegCellValue(reg, col.key);
+          tr.appendChild(td);
+        });
         tbody.appendChild(tr);
       });
-    }).ticketsGetAdminSummary();
+    }
+
+    function applyRegistrationFilters() {
+      var search = document.getElementById('allRegSearch').value.trim().toLowerCase();
+      var colFilters = {};
+      document.querySelectorAll('#allRegFilterRow input').forEach(function (input) {
+        var v = input.value.trim().toLowerCase();
+        if (v) colFilters[input.dataset.colKey] = v;
+      });
+
+      var filtered = allRegData.registrations.filter(function (reg) {
+        for (var key in colFilters) {
+          if (allRegCellValue(reg, key).toLowerCase().indexOf(colFilters[key]) === -1) return false;
+        }
+        if (search) {
+          var matches = allRegCols.some(function (col) {
+            return allRegCellValue(reg, col.key).toLowerCase().indexOf(search) !== -1;
+          });
+          if (!matches) return false;
+        }
+        return true;
+      });
+
+      renderAllRegistrationRows(filtered);
+    }
+
+    function resetRegistrationFilters() {
+      document.getElementById('allRegSearch').value = '';
+      document.querySelectorAll('#allRegFilterRow input').forEach(function (input) { input.value = ''; });
+      renderAllRegistrationRows(allRegData.registrations);
+    }
 
     var couponMode = document.getElementById('couponMode');
     var batchFields = document.getElementById('batchFields');
@@ -133,6 +570,35 @@
           .ticketsGenerateBatchCoupons(prefix, count, batchDiscount);
       }
     });
+
+    window.onload = function () {
+      document.querySelectorAll('.sidebar-link').forEach(function (b) {
+        b.addEventListener('click', function () { showSection(b.dataset.section); });
+      });
+
+      document.getElementById('saveSettingsBtn').addEventListener('click', saveSettings);
+      document.getElementById('saveQrBtn').addEventListener('click', saveQr);
+      document.getElementById('qrFile').addEventListener('change', function (e) {
+        var file = e.target.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          pendingQrDataUri = reader.result;
+          document.getElementById('qrPreview').src = reader.result;
+          document.getElementById('qrPreview').style.display = 'block';
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById('addTypeBtn').addEventListener('click', addType);
+
+      document.getElementById('allRegSearch').addEventListener('input', applyRegistrationFilters);
+      document.getElementById('resetRegFiltersBtn').addEventListener('click', resetRegistrationFilters);
+
+      loadSettings();
+      loadTypes();
+      loadRegistrations();
+    };
   </script>
 </body>
 </html>

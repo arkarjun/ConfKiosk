@@ -15,7 +15,69 @@ function ticketsSetup_(ss) {
   var ticketTypes = ensureSheet_(ss, SHEET_TICKET_TYPES, ['TicketTypeId', 'Name', 'Price', 'Active']);
   var questions = ensureSheet_(ss, SHEET_TICKETS_QUESTIONS, ['QuestionId', 'Label', 'Type', 'Required', 'ValidationRule', 'Options', 'Order']);
   var coupons = ensureSheet_(ss, SHEET_COUPONS, ['Code', 'Mode', 'DiscountPercent', 'MaxUses', 'UsedCount', 'Status', 'Remaining']);
-  ensureSheet_(ss, SHEET_REGISTRATIONS, ['RegistrationId', 'Timestamp', 'TicketTypeId', 'CouponCode', 'Price', 'Status', 'Answers', 'QRCode', 'CheckedIn', 'CheckedInAt', 'CheckedInBy', 'CheckInCode']);
+
+  // Registrations' column list is built fresh every run: the fixed
+  // columns the app itself owns, then one column per live
+  // Tickets_Questions question (named by QuestionId, the stable field
+  // name - not the editable Label), then one TRUE/FALSE column per
+  // Certify certificate type (if Certify is installed), then - for a
+  // multi-day event only (see ticketsGetEventDates_ in
+  // TicketsConfig.gs) - a "CheckedIn: <date>"/"CheckedInAt: <date>"
+  // pair of columns per event day. ensureColumns_ only ever appends
+  // whatever is missing, at the end, so a brand-new question,
+  // certificate type or event day lands as a new column without
+  // touching anything already there - including a column an organiser
+  // has since dragged elsewhere by hand, since every read/write to
+  // this tab elsewhere in Tickets looks a column up by this header
+  // text, never by a hardcoded position (see src/kernel/SheetStore.gs:
+  // findRowByHeader_/setRowByHeader_/appendRowByHeader_/allRowsByHeader_).
+  //
+  // The legacy Answers column (JSON, one blob per registration) is
+  // deliberately left out of this list: registrations from before each
+  // question had its own column still have their answers there, and
+  // nothing here removes or rewrites that column, but no new
+  // registration is written to it any more now every question gets
+  // its own column - keeping both would just be the same answer
+  // twice. ticketsBackfillQuestionColumns_ below can spread an old
+  // row's JSON into the new per-question columns, if wanted.
+  var REGISTRATIONS_FIXED_HEADERS_ = ['RegistrationId', 'Timestamp', 'TicketTypeId', 'CouponCode', 'Price', 'Status', 'QRCode', 'CheckedIn', 'CheckedInAt', 'CheckedInBy', 'CheckInCode', 'PaymentRef', 'SenderId'];
+  var RESERVED_HEADERS_ = REGISTRATIONS_FIXED_HEADERS_.concat(['Answers']);
+
+  // A QuestionId becomes a literal Registrations column header (see
+  // above), so a QuestionId that collides with one of Registrations'
+  // own reserved names, or with the "Certificate: ..." or
+  // "CheckedIn: ..." patterns used for certificate-flag and per-day
+  // check-in columns, would silently alias an existing column rather
+  // than getting its own - e.g. a QuestionId of "Status" would have
+  // its answers written straight into the real Status column,
+  // corrupting it. Rejected outright here, with a clear error naming
+  // the offending question, so a bad QuestionId can never silently
+  // reach that point.
+  var questionHeaders = ticketsGetQuestions_(ss).map(function (q) {
+    var qid = q.QuestionId;
+    if (RESERVED_HEADERS_.indexOf(qid) !== -1) {
+      throw new Error('Tickets setup stopped: Tickets_Questions has a question with QuestionId "' + qid + '", which is one of Registrations\' own reserved column names (' + RESERVED_HEADERS_.join(', ') + '). Rename that question\'s QuestionId in Tickets_Questions (e.g. to "' + qid + '_q") and run setup again.');
+    }
+    if (qid.indexOf('Certificate: ') === 0) {
+      throw new Error('Tickets setup stopped: Tickets_Questions has a question with QuestionId "' + qid + '", which collides with the "Certificate: ..." pattern used for certificate-flag columns. Rename that question\'s QuestionId in Tickets_Questions and run setup again.');
+    }
+    if (qid.indexOf('CheckedIn: ') === 0 || qid.indexOf('CheckedInAt: ') === 0) {
+      throw new Error('Tickets setup stopped: Tickets_Questions has a question with QuestionId "' + qid + '", which collides with the "CheckedIn: ..."/"CheckedInAt: ..." pattern used for the per-day check-in columns. Rename that question\'s QuestionId in Tickets_Questions and run setup again.');
+    }
+    return qid;
+  });
+  var certHeaders = (typeof certifyGetCertTypesForIntegration_ === 'function')
+    ? certifyGetCertTypesForIntegration_(ss).map(function (c) { return 'Certificate: ' + c.id; })
+    : [];
+  var checkinHeaders = [];
+  ticketsGetEventDates_(ss).forEach(function (d) {
+    checkinHeaders.push('CheckedIn: ' + d);
+    checkinHeaders.push('CheckedInAt: ' + d);
+  });
+  var registrationsHeaders = REGISTRATIONS_FIXED_HEADERS_.concat(questionHeaders).concat(certHeaders).concat(checkinHeaders);
+
+  var registrations = ensureSheet_(ss, SHEET_REGISTRATIONS, registrationsHeaders);
+  ensureColumns_(registrations, registrationsHeaders);
   var dashboard = ensureSheet_(ss, SHEET_DASHBOARD, ['Metric', 'Value']);
 
   seedTicketsConfig_(ss);
@@ -55,7 +117,11 @@ function seedTicketsConfig_(ss) {
  * one of a fixed set of values - applied once at setup so the sheet is
  * self-documenting even without opening the ReadMe tab. Covers a
  * generous row range (2-500) so it still applies as organisers add
- * rows.
+ * rows. Registrations columns are found by header text (see
+ * ticketsSetup_'s own comment on why), not a hardcoded position, and
+ * every "Certificate: ..." or "CheckedIn: ..." column found gets the
+ * same checkbox rule as the original CheckedIn column, whatever
+ * certificate types or event days happen to exist right now.
  */
 function applyTicketsValidations_(ticketTypes, questions, coupons, ss) {
   var LAST_ROW = 500;
@@ -76,7 +142,18 @@ function applyTicketsValidations_(ticketTypes, questions, coupons, ss) {
   coupons.getRange(2, 6, LAST_ROW - 1, 1).setDataValidation(listRule(['active', 'exhausted', 'disabled'])); // Status
 
   var registrations = getSheetOrThrow_(ss, SHEET_REGISTRATIONS);
-  registrations.getRange(2, 9, LAST_ROW - 1, 1).setDataValidation(checkboxRule()); // CheckedIn
+  var map = getHeaderMap_(registrations);
+  if ('CheckedIn' in map) {
+    registrations.getRange(2, map['CheckedIn'] + 1, LAST_ROW - 1, 1).setDataValidation(checkboxRule());
+  }
+  if ('Status' in map) {
+    registrations.getRange(2, map['Status'] + 1, LAST_ROW - 1, 1).setDataValidation(listRule(['Pending Payment', 'Payment Submitted', 'Confirmed', 'Cancelled']));
+  }
+  Object.keys(map).forEach(function (h) {
+    if (h.indexOf('Certificate: ') === 0 || h.indexOf('CheckedIn: ') === 0) {
+      registrations.getRange(2, map[h] + 1, LAST_ROW - 1, 1).setDataValidation(checkboxRule());
+    }
+  });
 }
 
 /**
@@ -94,6 +171,21 @@ function applyTicketsValidations_(ticketTypes, questions, coupons, ss) {
  * one module's data grows) and would need splitting back apart the
  * moment a module is derived standalone - not worth it for what is,
  * today, four COUNTIF formulas.
+ *
+ * These formulas still name Registrations' Status/CheckedIn columns by
+ * their Sheets letter (F/I), unlike the rest of this module - a Sheets
+ * formula has no way to look a column up by header text, so this is
+ * the one place position still matters. Status and CheckedIn are both
+ * the first two fixed headers in REGISTRATIONS_FIXED_HEADERS_'s own
+ * run (after RegistrationId/Timestamp/TicketTypeId/CouponCode/Price),
+ * so they land at F/I on a brand-new Sheet; if an organiser ever drags
+ * either column elsewhere, these two formulas (only these two) would
+ * need updating by hand to match. "Checked in" here still means
+ * "checked in on at least one day" even on a multi-day event: every
+ * check-in action (see CheckIn.gs's ticketsApplyCheckIn_) always
+ * updates this original CheckedIn column alongside whichever per-day
+ * column it actually recorded, so this formula keeps meaning the same
+ * thing without needing a per-day breakdown here.
  */
 function buildTicketsDashboard_(dashboard) {
   dashboard.getRange('A2:B5').setValues([
@@ -112,13 +204,13 @@ function ticketsReadmeRows_() {
     ['TicketTypes', 'Name', 'What registrants see in the dropdown, e.g. "Early Bird".'],
     ['TicketTypes', 'Price', 'Price in your currency. Use 0 for a free ticket type.'],
     ['TicketTypes', 'Active', 'TRUE to show this ticket type on the registration form, FALSE to hide it without deleting the row.'],
-    ['Tickets_Questions', 'QuestionId', "A short internal code, no spaces. This becomes the field name inside the Answers column on Registrations - don't change it once people have registered."],
-    ['Tickets_Questions', 'Label', 'The question text shown to registrants on the form.'],
+    ['Tickets_Questions', 'QuestionId', "A short internal code, no spaces. This becomes the name of that question's own column on Registrations - don't change it once people have registered. Must not be one of Registrations' other column names (RegistrationId, Timestamp, TicketTypeId, CouponCode, Price, Status, QRCode, CheckedIn, CheckedInAt, CheckedInBy, CheckInCode, PaymentRef, SenderId, Answers) and must not start with \"Certificate: \", \"CheckedIn: \" or \"CheckedInAt: \" - setup will refuse to run and show a clear error naming the offending question until it is renamed."],
+    ['Tickets_Questions', 'Label', 'The question text shown to registrants on the form. Safe to reword any time - unlike QuestionId, this is never used as a column name.'],
     ['Tickets_Questions', 'Type', 'One of: text, email, tel, dropdown, textarea. Controls which input the form shows.'],
     ['Tickets_Questions', 'Required', 'TRUE/FALSE (checkbox) - whether the registrant must fill this in.'],
     ['Tickets_Questions', 'ValidationRule', 'One of: nonempty, email, digits:10 (any digit count, e.g. digits:6), numeric, url - or leave blank for no extra check. Enforced on the server, not just the browser.'],
     ['Tickets_Questions', 'Options', 'Only used when Type = dropdown. The choices, separated by a | character, e.g. Yes|No|Maybe.'],
-    ['Tickets_Questions', 'Order', 'A number controlling where this field falls on the form - lower numbers appear first.'],
+    ['Tickets_Questions', 'Order', 'A number controlling where this field falls on the form - lower numbers appear first. Does not control where its column falls on Registrations - a new question is always added as a new column at the end; move it by hand afterwards if you would rather it sat next to a related one.'],
     ['Coupons', 'Code', 'The code registrants type in at checkout.'],
     ['Coupons', 'Mode', 'shared = one code many people can use (first-come-first-served, capped by MaxUses) - good for bulk sharing in one group/poster. batch = many distinct one-time codes, one per person. Both are generated from the admin page.'],
     ['Coupons', 'DiscountPercent', 'A number 0-100. 100 means a free registration.'],
@@ -126,14 +218,59 @@ function ticketsReadmeRows_() {
     ['Coupons', 'UsedCount', "Maintained automatically by the app - don't hand-edit."],
     ['Coupons', 'Status', 'active, exhausted, or disabled. Exhausted/disabled codes are rejected at checkout. Set to disabled yourself to kill a code early.'],
     ['Coupons', 'Remaining', "Maintained automatically (MaxUses minus UsedCount) - don't hand-edit."],
-    ['Registrations', '(all columns)', "Written by the app as people register - don't hand-edit. Use the admin page's Release button for pending-payment cleanup instead of editing Status directly."],
-    ['Registrations', 'Status', 'Pending Payment, Confirmed, or Cancelled.'],
-    ['Registrations', 'Answers', "The registrant's answers to the Tickets_Questions tab, stored as JSON."],
+    ['Registrations', '(all columns)', "Written by the app as people register - don't hand-edit. Use the admin page's Cancel/Confirm buttons instead of editing Status directly. Columns are found by this header row's text, not by position, so you can safely drag a column elsewhere on this sheet (e.g. to sit a question next to a related one) without breaking anything."],
+    ['Registrations', 'Status', 'Pending Payment (free/100%-off tickets skip straight to Confirmed), Payment Submitted (registrant has entered a payment reference and sender ID, awaiting admin verification), Confirmed, or Cancelled.'],
+    ['Registrations', 'PaymentRef', 'The payment reference number (UTR) the registrant typed in, for an admin to cross-check against a bank/UPI statement. Blank until a non-zero-price registrant reaches the payment step.'],
+    ['Registrations', 'SenderId', 'The UPI ID or phone number the registrant says they paid from. Same timing as PaymentRef.'],
+    ['Registrations', '(one column per question)', "Every Tickets_Questions question gets its own column here, named by QuestionId (e.g. name, email, phone, or a custom one you add) - added automatically as a new column at the end the next time setup runs after a question is added. This is the complete, current record of what a registrant answered."],
+    ['Registrations', 'Answers', "Historical only. Registrations made before every question had its own column stored all their answers here as one JSON blob - that data is untouched and still readable, but no new registration writes to this column any more. See ticketsBackfillQuestionColumns_ in Setup.gs if you want an old registration's answers copied into the newer per-question columns too."],
+    ['Registrations', '(one "Certificate: ..." column per certificate type)', "TRUE/FALSE, one column per certificate type currently configured in Certify (only appears if Certify is set up on this Sheet). Tick TRUE yourself to mark a registrant for that certificate - this is purely a flag for you to track manually; nothing here sends a certificate or changes anything in Certify automatically."],
     ['Registrations', 'QRCode', "A self-generated QR code image (a long data: URI, not a link) encoding CheckInCode, not the full RegistrationId. It's normal for this cell to look like a huge blob of text."],
-    ['Registrations', 'CheckedIn', 'TRUE once the registrant has been checked in at the venue.'],
-    ['Registrations', 'CheckInCode', 'A short 6-character code (also shown as text in the confirmation email) for typing in at the check-in page when camera scanning is not available.'],
-    ['Registrations', 'CheckedInBy', "An admin's email for most modules, but \"checkin-pin\" here - check-in uses the shared check-in PIN rather than a Google sign-in, so no individual volunteer's identity is recorded. See Admins tab note on the kernel's ReadMe page for the trade-off."],
+    ['Registrations', 'CheckedIn', 'TRUE once the registrant has been checked in at the venue on at least one day. On a multi-day event (see EventStartDate/EventDays above) this is set the first time any day is checked in, and CheckedInAt/CheckedInBy then track the most recent check-in across any day - the separate per-day columns below hold each day\'s own status.'],
+    ['Registrations', 'CheckInCode', 'A short 6-character code (also shown as text in the confirmation email, and encoded into the QRCode image) for typing in, searching by, or scanning at the check-in page.'],
+    ['Registrations', 'CheckedInBy', 'Who recorded the most recent check-in. Always ends "(checkin-pin)", since check-in uses the shared check-in PIN rather than a Google sign-in - no individual volunteer\'s identity is verified - but a staff member can optionally type their own name on the check-in page, which is included here and in the Log tab for a rough attribution trail.'],
+    ['Registrations', '(one "CheckedIn: <date>"/"CheckedInAt: <date>" pair per event day)', 'Only appears once EventStartDate and EventDays (2 or more) are set in Config - see those two rows above. One TRUE/FALSE + timestamp pair per event day, so the same registrant can be checked in separately on each day rather than just once overall. A registration already checked in for one day can still be checked in for a different day; it is only rejected as "already checked in" for the same day twice.'],
     ['Dashboard', '(all)', "Live formulas reading from Registrations/Coupons. Don't hand-edit; they will be overwritten if setup ever regenerates this tab."]
   ]);
   return rows;
+}
+
+/**
+ * One-time manual utility: for any registration that still only has
+ * its answers in the legacy Answers JSON column (written before this
+ * build moved to one column per question), copies each answer across
+ * into its own question column, matched by QuestionId. Never
+ * overwrites a cell that already has a value, and never touches the
+ * legacy Answers column itself - that stays exactly as it was, a
+ * frozen historical record. Not called by ticketsSetup_ or any kernel
+ * seam - run it by hand from the Apps Script editor (pick
+ * ticketsBackfillQuestionColumns_ from the function dropdown, then
+ * Run) only if you want old registrations to show these columns too;
+ * every new registration gets them automatically from this build
+ * onward.
+ */
+function ticketsBackfillQuestionColumns_() {
+  var ss = getKernelSs_();
+  var sheet = getSheetOrThrow_(ss, SHEET_REGISTRATIONS);
+  var map = getHeaderMap_(sheet);
+  if (!('Answers' in map)) return; // nothing to migrate from
+  var answersCol = map['Answers'];
+  var rows = sheet.getDataRange().getValues();
+  var updated = 0;
+  for (var i = 1; i < rows.length; i++) {
+    if (!rows[i][0]) continue; // blank/validation-only row, not a real registration
+    var raw = rows[i][answersCol];
+    if (!raw) continue;
+    var answers = {};
+    try { answers = JSON.parse(raw); } catch (e) { continue; }
+    var changed = false;
+    Object.keys(answers).forEach(function (qid) {
+      if (qid in map && !rows[i][map[qid]]) {
+        sheet.getRange(i + 1, map[qid] + 1).setValue(answers[qid]);
+        changed = true;
+      }
+    });
+    if (changed) updated++;
+  }
+  Logger.log('ticketsBackfillQuestionColumns_: updated ' + updated + ' row(s).');
 }

@@ -74,6 +74,30 @@ function uniqueCertId_(label, existingIds) {
 function certKey_(id, name) { return CERT_PREFIX_ + id + '.' + name; }
 function certColumn_(id) { return CERT_PREFIX_ + id; }
 
+/**
+ * The one function another module may call directly, not through a
+ * kernel seam, to find out what certificate types exist here - an
+ * intentional, documented exception to every module otherwise keeping
+ * to itself. Used by Tickets to offer one TRUE/FALSE flag column per
+ * certificate type on its own Registrations tab (see
+ * src/tickets/Setup.gs), so an admin can mark a registrant for a
+ * certificate without the two modules being wired together any more
+ * than this one read. Any caller must guard it with
+ * `typeof certifyGetCertTypesForIntegration_ === 'function'` first, the
+ * same way the kernel guards its own module seams, so a build without
+ * Certify installed keeps working unchanged. Returns [] if Certify has
+ * never been set up or has no certificate types yet. Deliberately just
+ * { id, label } - not the full readCertConfig_ shape - since nothing
+ * outside this module needs a certificate type's template, fields or
+ * email text.
+ */
+function certifyGetCertTypesForIntegration_(ss) {
+  var raw = getConfigMap_(ss);
+  return parseCertIds_(raw).map(function (id) {
+    return { id: id, label: rawText_(raw, certKey_(id, 'Label')) || id };
+  });
+}
+
 /** True for a Participants header that belongs to Certify ("certify.x"). */
 function isCertColumn_(header) {
   return (header || '').toString().trim().toLowerCase().indexOf(CERT_PREFIX_) === 0;

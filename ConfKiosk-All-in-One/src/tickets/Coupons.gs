@@ -104,7 +104,7 @@ function ticketsGenerateBatchCoupons(prefix, count, discountPercent) {
   var codes = [];
   for (var i = 0; i < count; i++) {
     var code = (prefix || 'CODE') + '-' + Utilities.getUuid().slice(0, 6).toUpperCase();
-    sheet.appendRow([code, 'batch', discountPercent, 1, 0, 'active', 1]);
+    appendRowSafely_(sheet, [code, 'batch', discountPercent, 1, 0, 'active', 1]);
     codes.push(code);
   }
   log_(ss, 'tickets', email, 'coupon_batch_created', codes.join(', '));
@@ -150,7 +150,7 @@ function ticketsGenerateSharedCoupon(code, discountPercent, maxUses) {
       } while (rows.some(function (r) { return String(r[0]).toUpperCase() === finalCode; }));
     }
 
-    sheet.appendRow([finalCode, 'shared', discountPercent, maxUses, 0, 'active', maxUses]);
+    appendRowSafely_(sheet, [finalCode, 'shared', discountPercent, maxUses, 0, 'active', maxUses]);
     log_(ss, 'tickets', email, 'coupon_shared_created', finalCode + ' (max ' + maxUses + ', ' + discountPercent + '%)');
     return { ok: true, code: finalCode, discountPercent: discountPercent, maxUses: maxUses };
   } finally {
@@ -166,7 +166,7 @@ function ticketsGenerateSharedCoupon(code, discountPercent, maxUses) {
 function ticketsCreateSpeakerCoupon_(ss, email) {
   var sheet = getSheetOrThrow_(ss, SHEET_COUPONS);
   var code = 'SPEAKER-' + Utilities.getUuid().slice(0, 6).toUpperCase();
-  sheet.appendRow([code, 'batch', 100, 1, 0, 'active', 1]);
+  appendRowSafely_(sheet, [code, 'batch', 100, 1, 0, 'active', 1]);
   log_(ss, 'tickets', 'cfp-app', 'speaker_coupon_created', code + ' for ' + email);
   return code;
 }

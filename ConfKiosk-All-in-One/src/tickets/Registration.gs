@@ -54,21 +54,26 @@ function ticketsSubmitRegistration(formData) {
 
   var registrationId = Utilities.getUuid();
   var status = finalPrice === 0 ? 'Confirmed' : 'Pending Payment';
+  var answers = formData.answers || {};
 
-  getSheetOrThrow_(ss, SHEET_REGISTRATIONS).appendRow([
-    registrationId,
-    new Date(),
-    formData.ticketTypeId,
-    formData.couponCode || '',
-    finalPrice,
-    status,
-    JSON.stringify(formData.answers || {}),
-    '',
-    false,
-    '',
-    '',
-    ''
-  ]);
+  // Written by header, not position: the fixed fields plus one entry per
+  // answer, keyed by its QuestionId - each lands in that question's own
+  // column (see ticketsSetup_), wherever it currently sits on the sheet.
+  // An answer whose QuestionId this sheet doesn't have a column for yet
+  // (setup hasn't run since the question was added) is silently dropped
+  // by appendRowByHeader_, same as always - re-run setup to pick it up.
+  var values = {
+    RegistrationId: registrationId,
+    Timestamp: new Date(),
+    TicketTypeId: formData.ticketTypeId,
+    CouponCode: formData.couponCode || '',
+    Price: finalPrice,
+    Status: status,
+    CheckedIn: false
+  };
+  Object.keys(answers).forEach(function (qid) { values[qid] = answers[qid]; });
+
+  appendRowByHeader_(getSheetOrThrow_(ss, SHEET_REGISTRATIONS), values, 'RegistrationId');
   log_(ss, 'tickets', 'system', 'registration_submitted', registrationId + ' (' + status + ')');
 
   if (status === 'Confirmed') {
