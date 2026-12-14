@@ -107,9 +107,9 @@ function ticketsAdminGetSettings() {
     paymentInstructions: config.PaymentInstructions || '',
     paymentDelayHours: Number(config.PaymentDelayHours) || 24,
     supportEmail: config.SupportEmail || '',
-    hasPaymentQr: !!config.PaymentQrDataUri,
-    eventStartDate: config.EventStartDate || '',
-    eventDays: Number(config.EventDays) || 1
+    paymentQrImageUrl: ticketsPaymentQrImageUrl_(config.PaymentQrFileId),
+    checkinMode: String(config.CheckinMode || 'single').trim().toLowerCase() === 'multi' ? 'multi' : 'single',
+    checkinDates: ticketsParseCheckinDatesJson_(config.CheckinDates)
   };
 }
 
@@ -118,11 +118,19 @@ function ticketsAdminGetSettings() {
  * payment QR image is saved separately (ticketsAdminSavePaymentQr) since
  * it is a large blob and an admin usually only changes it rarely.
  *
- * eventStartDate/eventDays are not strictly validated beyond eventDays
- * being a whole number of 1 or more - an unrecognisable or blank
- * eventStartDate is simply treated as "single-day event" by
- * ticketsGetEventDates_ (TicketsConfig.gs), the same as if these two
- * fields had never been touched, rather than rejected here.
+ * eventName/senderName/replyTo write the kernel's own shared,
+ * unprefixed EventName/OrganiserName/ReplyToEmail rows, not
+ * tickets.-prefixed ones - every module now reads and writes these
+ * same three rows (see TicketsConfig.gs's file comment).
+ *
+ * checkinDates is cleaned up (deduplicated, sorted, anything not a
+ * real calendar date dropped) by ticketsNormalizeCheckinDates_ before
+ * being stored, so the admin page's dynamic per-day date pickers never
+ * need to get that right themselves. checkinMode "multi" with no
+ * valid dates left after cleaning is rejected rather than silently
+ * saved as an empty multi-day event; anything else for checkinMode is
+ * treated as "single", the same as if this field had never been
+ * touched.
  */
 function ticketsAdminSaveSettings(payload) {
   var ss = getKernelSs_();
@@ -132,48 +140,117 @@ function ticketsAdminSaveSettings(payload) {
   if (isNaN(delayHours) || delayHours < 0) {
     return { ok: false, error: 'Email delay (hours) must be 0 or more.' };
   }
-  var eventDays = Number(payload.eventDays);
-  if (isNaN(eventDays) || eventDays < 1) {
-    return { ok: false, error: 'Number of event days must be 1 or more.' };
+  var checkinMode = String(payload.checkinMode || 'single').trim().toLowerCase() === 'multi' ? 'multi' : 'single';
+  var checkinDates = ticketsNormalizeCheckinDates_(payload.checkinDates);
+  if (checkinMode === 'multi' && !checkinDates.length) {
+    return { ok: false, error: 'Add at least one event day, or switch back to single check-in.' };
   }
   setConfigValues_(ss, {
-    'tickets.EventName': String(payload.eventName || '').trim(),
-    'tickets.SenderName': String(payload.senderName || '').trim(),
-    'tickets.ReplyTo': String(payload.replyTo || '').trim(),
+    EventName: String(payload.eventName || '').trim(),
+    OrganiserName: String(payload.senderName || '').trim(),
+    ReplyToEmail: String(payload.replyTo || '').trim(),
     'tickets.EmailIntro': String(payload.emailIntro || ''),
     'tickets.EmailNote': String(payload.emailNote || ''),
     'tickets.PaymentInstructions': String(payload.paymentInstructions || ''),
     'tickets.PaymentDelayHours': delayHours,
     'tickets.SupportEmail': String(payload.supportEmail || '').trim(),
-    'tickets.EventStartDate': String(payload.eventStartDate || '').trim(),
-    'tickets.EventDays': Math.floor(eventDays)
+    'tickets.CheckinMode': checkinMode,
+    'tickets.CheckinDates': JSON.stringify(checkinMode === 'multi' ? checkinDates : [])
   });
   log_(ss, 'tickets', email, 'settings_saved', 'Event settings updated');
   return { ok: true };
 }
 
 /**
- * Admin action: stores the uploaded payment QR code image as a data:
- * URI - the same self-contained pattern already used for check-in QR
- * codes (see QrCode.gs), so no Drive file or external hosting is
- * needed. A Sheet cell holds up to 50,000 characters; 45,000 leaves
- * headroom, so a too-large image gets a clear error rather than a
- * silent truncation.
+ * Finds the Drive folder admin-uploaded files for this event (just the
+ * payment QR image today) are stored in, creating it the first time
+ * and remembering its ID in tickets.DriveUploadsFolderId so later
+ * uploads land in the same folder rather than a fresh one every time.
+ * If a previously-remembered folder has since become unreachable (for
+ * example deleted from Drive, or owned by an admin whose access has
+ * since changed), DriveApp.getFolderById throws and a fresh folder is
+ * created and remembered in its place - nothing further to clean up.
+ */
+function ticketsFindOrCreateUploadsFolder_(ss) {
+  var raw = getConfigMap_(ss);
+  var folderId = raw['tickets.DriveUploadsFolderId'];
+  if (folderId) {
+    try {
+      return DriveApp.getFolderById(folderId);
+    } catch (err) {
+      // Unreachable - fall through and create a fresh one below.
+    }
+  }
+  var folder = DriveApp.createFolder('ConfKiosk Uploads - ' + ss.getName());
+  setConfigValues_(ss, { 'tickets.DriveUploadsFolderId': folder.getId() });
+  return folder;
+}
+
+/**
+ * Uploads a decoded image blob as the event's payment QR code: finds
+ * or creates the uploads folder above, trashes whichever file
+ * tickets.PaymentQrFileId currently points at (if any - replacing an
+ * old upload rather than leaving it behind every time an admin changes
+ * the QR image; a failure here, e.g. the old file is already gone, is
+ * swallowed rather than blocking the new upload), creates the new file
+ * inside that folder, shares it "Anyone with the link can view" (the
+ * registration page is public - anyone can open it with no Google
+ * sign-in, so the image has to be fetchable the same way), and saves
+ * the new file's ID to Config. Returns the new file's ID.
+ *
+ * Runs as whichever admin account saves it: the admin deployment runs
+ * as the accessing user, not as the script owner (see
+ * ../../docs/ARCHITECTURE.md "Admin identity"), so the file lands in
+ * that admin's own Drive, and the first admin ever to trigger this
+ * sees a one-time Google authorisation prompt for Drive access. See
+ * docs/tickets.md's "Payment QR image storage" note for what that
+ * means in practice.
+ */
+function ticketsUploadPaymentQrBlob_(ss, blob) {
+  var folder = ticketsFindOrCreateUploadsFolder_(ss);
+  var raw = getConfigMap_(ss);
+  var oldFileId = raw['tickets.PaymentQrFileId'];
+  if (oldFileId) {
+    try {
+      DriveApp.getFileById(oldFileId).setTrashed(true);
+    } catch (err) {
+      // Already gone, or not reachable from this account - nothing to clean up.
+    }
+  }
+  var file = folder.createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  setConfigValues_(ss, { 'tickets.PaymentQrFileId': file.getId() });
+  return file.getId();
+}
+
+/**
+ * Admin action: uploads the payment QR code image to Google Drive and
+ * saves just the resulting file's ID - not a data: URI in a Config
+ * cell any more. The earlier cell-based approach was capped at roughly
+ * 35KB by a hard Google Sheets cell-size limit (see docs/tickets.md's
+ * "Payment QR image storage" note for the full history); storing the
+ * file in Drive instead removes that ceiling. The upload itself is
+ * still the same file picker on the admin page - only where the image
+ * ends up changed.
+ *
+ * A generous 5MB sanity cap remains here, purely to catch an
+ * accidental huge upload - not a platform ceiling like the old one.
  */
 function ticketsAdminSavePaymentQr(dataUri) {
   var ss = getKernelSs_();
   var email = requireAdmin_(ss);
   dataUri = String(dataUri || '').trim();
   if (!dataUri) return { ok: false, error: 'Choose an image first.' };
-  if (dataUri.indexOf('data:image/') !== 0) {
-    return { ok: false, error: 'That does not look like an image file.' };
+  var parts = ticketsExtractDataUriParts_(dataUri);
+  if (!parts) return { ok: false, error: 'That does not look like an image file.' };
+  var bytes = Utilities.base64Decode(parts.base64);
+  if (bytes.length > 5 * 1024 * 1024) {
+    return { ok: false, error: 'That image is too large (over 5MB). Please use a smaller or more compressed image.' };
   }
-  if (dataUri.length > 45000) {
-    return { ok: false, error: 'That image is too large to store. Please use a smaller or more compressed image (a cropped screenshot usually works well).' };
-  }
-  setConfigValues_(ss, { 'tickets.PaymentQrDataUri': dataUri });
-  log_(ss, 'tickets', email, 'payment_qr_updated', dataUri.length + ' characters');
-  return { ok: true };
+  var blob = Utilities.newBlob(bytes, parts.mimeType, 'payment-qr.' + parts.extension);
+  var fileId = ticketsUploadPaymentQrBlob_(ss, blob);
+  log_(ss, 'tickets', email, 'payment_qr_updated', 'Drive file ' + fileId);
+  return { ok: true, imageUrl: ticketsPaymentQrImageUrl_(fileId) };
 }
 
 /** Admin action: abandons a Pending Payment registration and frees its coupon slot. */

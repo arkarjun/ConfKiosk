@@ -11,6 +11,15 @@
    * through everywhere.
    */
   :root {
+    /* Tells the browser this page supports both schemes and to pick
+       native-control theming (date/colour pickers, select dropdowns,
+       autofill suggestion lists, scrollbars) the same way the rules
+       below already pick page colours - via the user's own light/dark
+       preference, not a fixed theme. Without this, those few
+       browser-drawn controls stay light even when the rest of the
+       page has switched to the dark variant below, which is what
+       read as a stray white box in a dark window. */
+    color-scheme: light dark;
     --bg: #f6f5f2; --card: #ffffff; --ink: #1d1d1b; --muted: #5f5e5a; --line: #dddbd4;
     --accent: #1f6f5c; --accent-ink: #ffffff; --accent-soft: #e3f0ec;
     --warn: #8a5300; --warn-soft: #fbf0dc; --error: #b3261e; --error-soft: #fbeae8; --ok: #1f6f5c;
@@ -95,6 +104,8 @@
   .kernel-nav-right { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
   .kernel-nav-right a { color: var(--accent); font-weight: 500; text-decoration: none; text-transform: capitalize; }
   .kernel-nav-right a:hover { text-decoration: underline; }
+  .kernel-nav-right a.active { color: var(--ink); font-weight: 700; }
+  .kernel-nav-right a.active:hover { text-decoration: none; }
   .kernel-nav-user { color: var(--muted); font-size: 13px; }
 
   /* ---- Shared footer ---- */

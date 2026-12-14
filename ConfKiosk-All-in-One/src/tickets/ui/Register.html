@@ -43,8 +43,8 @@
   <div class="card" id="payment-card" style="display:none;">
     <h1>Payment</h1>
     <p>Amount due: <strong id="paymentAmount"></strong></p>
-    <? if (paymentQrDataUri) { ?>
-      <img src="<?!= paymentQrDataUri ?>" alt="Payment QR code" class="payment-qr">
+    <? if (paymentQrImageUrl) { ?>
+      <img src="<?= paymentQrImageUrl ?>" alt="Payment QR code" class="payment-qr">
     <? } else { ?>
       <p class="hint">No payment QR code has been set up yet. Please contact the organisers before paying.</p>
     <? } ?>

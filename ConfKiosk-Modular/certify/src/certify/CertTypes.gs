@@ -13,8 +13,15 @@
  *   - a Participants column headed  certify.<id>  holding TRUE to issue
  *     that certificate to that person (FALSE or empty means do not issue)
  * The list of types is the Config key  certify.certs  (comma separated).
- * Event-wide settings are  certify.EventName, certify.EmailFromName,
- * certify.ReplyToEmail and certify.PortalUrl.
+ * Event-wide settings: eventName, emailFromName and replyToEmail are
+ * the kernel's own shared, unprefixed EventName/OrganiserName/
+ * ReplyToEmail rows (see ../kernel/Config.gs's KERNEL_CONFIG_KEYS_) -
+ * every module reads and writes these same three rows directly, so a
+ * change on one module's admin page is visible on every other's too.
+ * Only  certify.PortalUrl  is still Certify's own row, since it has no
+ * kernel equivalent (see docs/ARCHITECTURE.md "Tab and Config-key
+ * prefixing" for the fuller history - this replaces an earlier choice
+ * to keep all four as Certify's own, independently-editable rows).
  */
 
 var CERT_PREFIX_ = 'certify.';
@@ -39,10 +46,15 @@ var CERT_PATCH_KEYS_ = {
   emailBody: 'EmailBody'
 };
 
-var SETTINGS_PATCH_KEYS_ = {
+// eventName/emailFromName/replyToEmail map to the kernel's own
+// unprefixed Config rows (no certify. prefix); portalUrl has no
+// kernel equivalent, so it stays Certify's own certify.PortalUrl row.
+var SETTINGS_KERNEL_KEYS_ = {
   eventName: 'EventName',
-  emailFromName: 'EmailFromName',
-  replyToEmail: 'ReplyToEmail',
+  emailFromName: 'OrganiserName',
+  replyToEmail: 'ReplyToEmail'
+};
+var SETTINGS_OWN_KEYS_ = {
   portalUrl: 'PortalUrl'
 };
 
@@ -132,8 +144,11 @@ function rawText_(raw, key) {
 /** Event-wide settings from the raw Config map. */
 function readSettings_(raw) {
   var out = {};
-  Object.keys(SETTINGS_PATCH_KEYS_).forEach(function (field) {
-    out[field] = rawText_(raw, CERT_PREFIX_ + SETTINGS_PATCH_KEYS_[field]);
+  Object.keys(SETTINGS_KERNEL_KEYS_).forEach(function (field) {
+    out[field] = rawText_(raw, SETTINGS_KERNEL_KEYS_[field]);
+  });
+  Object.keys(SETTINGS_OWN_KEYS_).forEach(function (field) {
+    out[field] = rawText_(raw, CERT_PREFIX_ + SETTINGS_OWN_KEYS_[field]);
   });
   return out;
 }
@@ -174,9 +189,14 @@ function certPatchToRaw_(id, patch) {
 
 function settingsPatchToRaw_(patch) {
   var out = {};
-  Object.keys(SETTINGS_PATCH_KEYS_).forEach(function (field) {
-    if (!patch || patch[field] === undefined) return;
-    out[CERT_PREFIX_ + SETTINGS_PATCH_KEYS_[field]] = patch[field];
+  if (!patch) return out;
+  Object.keys(SETTINGS_KERNEL_KEYS_).forEach(function (field) {
+    if (patch[field] === undefined) return;
+    out[SETTINGS_KERNEL_KEYS_[field]] = patch[field];
+  });
+  Object.keys(SETTINGS_OWN_KEYS_).forEach(function (field) {
+    if (patch[field] === undefined) return;
+    out[CERT_PREFIX_ + SETTINGS_OWN_KEYS_[field]] = patch[field];
   });
   return out;
 }

@@ -40,7 +40,7 @@ const KERNEL_TEST_FILES = ['load.js', 'sheetstore.test.js', 'config.test.js'];
 const MODULE_TEST_FILES = {
   certify: ['codes.test.js', 'email-template.test.js', 'fields.test.js', 'cert-types.test.js'],
   pulse: ['pulse-load.js', 'pulse-config.test.js', 'pulse-questions.test.js', 'pulse-responses.test.js', 'pulse-attendees.test.js', 'pulse-mailer.test.js'],
-  tickets: ['tickets-questionbank.test.js'],
+  tickets: ['tickets-questionbank.test.js', 'tickets-checkin-dates.test.js', 'tickets-payment-qr.test.js'],
   talks: []
 };
 

@@ -44,8 +44,18 @@ kernel.
   for why `Certify_Issued` keeps its existing prefixed name rather than
   being renamed for consistency). Both get Certify's tab colour via
   `applyModuleTabColors_` in `certifySetup_`.
-- **Config keys**: unchanged - every key already started `certify.`,
-  which is exactly the convention the kernel's shared Config tab needs.
+- **Config keys**: every key already started `certify.`, exactly the
+  convention the kernel's shared Config tab needs, with one change
+  since 2026-12-14: the event-wide `eventName`/`emailFromName`/
+  `replyToEmail` settings now read and write the kernel's own shared,
+  unprefixed `EventName`/`OrganiserName`/`ReplyToEmail` rows instead of
+  `certify.EventName`/`certify.EmailFromName`/`certify.ReplyToEmail` -
+  the same three rows Tickets' and Pulse's own settings now use too,
+  so a change on one module's admin page is visible on every other's.
+  `portalUrl` has no kernel equivalent and stays Certify's own
+  `certify.PortalUrl` row. See `../../docs/tickets.md`'s "Config key
+  consolidation" note and `../../docs/ARCHITECTURE.md` "Tab and
+  Config-key prefixing".
 
 ## Not ported (deliberately out of scope for this pass)
 

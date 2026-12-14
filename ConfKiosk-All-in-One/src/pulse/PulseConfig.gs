@@ -7,11 +7,18 @@
  * pulseSetConfigValue_), so the rest of Pulse's code (Mailer.gs,
  * Web.gs, Questions.gs) is unchanged from the standalone project.
  *
- * Pulse keeps its own EventName (as pulse.EventName) rather than
- * reading the kernel's shared, unprefixed EventName, matching the same
- * choice already made for Certify (see ../../docs/certify.md) - each
- * module's email text is its own Config row, so one module's organiser
- * can customise its wording without affecting another's.
+ * EventName, EmailFromName and ReplyToEmail are the one exception:
+ * pulse.EventName/pulse.EmailFromName/pulse.ReplyToEmail still exist
+ * below (PULSE_CONFIG_KEYS_) so a never-set-up Sheet still gets those
+ * rows seeded, but pulseGetConfig_ no longer reads them back - it
+ * reads the kernel's shared, unprefixed EventName/OrganiserName/
+ * ReplyToEmail instead (see ../kernel/Config.gs's KERNEL_CONFIG_KEYS_),
+ * the same three rows Certify's and Tickets' own admin pages now write
+ * to directly. This replaces an earlier choice (each module keeping
+ * its own copy, so one organiser's wording couldn't affect another's) -
+ * see docs/ARCHITECTURE.md "Tab and Config-key prefixing". Pulse's own
+ * admin page has no field for any of the three today, so this only
+ * changes what they fall back to; nothing on screen changes.
  */
 
 /** Every Config key Pulse understands, with its starting value and a plain-language note. */
@@ -52,7 +59,12 @@ function pulseConfigFromRaw_(raw) {
 }
 
 function pulseGetConfig_(ss) {
-  return pulseConfigFromRaw_(moduleConfig_(getConfigMap_(ss), 'pulse.'));
+  var raw = getConfigMap_(ss);
+  var config = pulseConfigFromRaw_(moduleConfig_(raw, 'pulse.'));
+  config.EventName = raw.EventName || config.EventName;
+  config.EmailFromName = raw.OrganiserName || '';
+  config.ReplyToEmail = raw.ReplyToEmail || '';
+  return config;
 }
 
 function pulseSetConfigValue_(ss, key, value) {

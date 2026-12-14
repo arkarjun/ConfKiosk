@@ -76,7 +76,7 @@ module.exports = function run() {
   assert.strictEqual(T.readCertConfig_(two, 'b').emailBody, 'B body');
 
   // ---- event-wide settings ----
-  const s = T.readSettings_({ 'certify.EventName': 'SotM Kerala', 'certify.PortalUrl': 'https://x/exec' });
+  const s = T.readSettings_({ EventName: 'SotM Kerala', 'certify.PortalUrl': 'https://x/exec' });
   assert.strictEqual(s.eventName, 'SotM Kerala');
   assert.strictEqual(s.portalUrl, 'https://x/exec');
   assert.strictEqual(s.emailFromName, '');
@@ -102,7 +102,7 @@ module.exports = function run() {
   assert.deepStrictEqual(T.certPatchToRaw_('talk', {}), {});
   assert.deepStrictEqual(
     T.settingsPatchToRaw_({ portalUrl: 'u', emailFromName: 'n', other: 'x' }),
-    { 'certify.PortalUrl': 'u', 'certify.EmailFromName': 'n' }
+    { 'certify.PortalUrl': 'u', OrganiserName: 'n' }
   );
 
   // ---- the per-type checkbox ----

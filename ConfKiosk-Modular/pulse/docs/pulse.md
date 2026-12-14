@@ -16,12 +16,17 @@ kernel.
   Pulse's own `Auth.gs` (near-identical to the kernel's) and the
   Config/Admins/Log parts of `SheetStore.gs`/`Setup.gs` are not ported.
 - **Config keys are prefixed `pulse.`** in the shared Config tab
-  (`pulse.EventName`, `pulse.FormTitle`, and so on - see
-  `src/pulse/PulseConfig.gs`). Pulse keeps its own `pulse.EventName`
-  rather than reading the kernel's shared, unprefixed `EventName` -
-  same choice as Certify's `certify.EventName`, for the same reason
-  (each module's own text, independently editable). `pulseGetConfig_`
-  and `pulseSetConfigValue_` are the only two functions that touch the
+  (`pulse.FormTitle`, and so on - see `src/pulse/PulseConfig.gs`), with
+  one exception since 2026-12-14: `EventName`, `EmailFromName` and
+  `ReplyToEmail` are the kernel's own shared, unprefixed rows
+  (`EventName`/`OrganiserName`/`ReplyToEmail`) - the same three rows
+  Certify's and Tickets' own admin pages write to, so a change on
+  either of those is visible here too. This replaced an earlier choice
+  (each module keeping its own copy, independently editable) - see
+  `../../docs/ARCHITECTURE.md` "Tab and Config-key prefixing". Pulse's
+  own admin page has no field for any of the three, so this only
+  changes what they fall back to. `pulseGetConfig_` and
+  `pulseSetConfigValue_` are the only two functions that touch the
   Config tab directly; every other file works with a plain
   `{ EventName, FormTitle, ... }` object exactly as before, via the
   kernel's generic `moduleConfig_` helper doing the prefix

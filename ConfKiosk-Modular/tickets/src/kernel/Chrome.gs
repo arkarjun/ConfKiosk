@@ -35,9 +35,16 @@ function kernelNavBar_(currentModule) {
   var present = Object.keys(MODULE_DOGET_FNS_).filter(function (m) {
     return typeof this[MODULE_DOGET_FNS_[m]] === 'function';
   }, this);
+  // Always lists every present module, including the current one - a
+  // constant, three-(then four-)item bar rather than one that shrinks
+  // by one link depending which page you're on - with the current
+  // module's own link marked active (see kernel/ui/Styles.html's
+  // .kernel-nav-right a.active) instead of being left out.
   var links = present
-    .filter(function (m) { return m !== currentModule; })
-    .map(function (m) { return '<a target="_top" href="' + base + '?module=' + m + suffix + '">' + escapeHtml_(m) + '</a>'; })
+    .map(function (m) {
+      var cls = (m === currentModule) ? ' class="active"' : '';
+      return '<a target="_top" href="' + base + '?module=' + m + suffix + '"' + cls + '>' + escapeHtml_(m) + '</a>';
+    })
     .join('');
   var who = email ? escapeHtml_(email) : 'not signed in';
   return '<nav class="kernel-nav">' +

@@ -38,8 +38,8 @@ events. The combined project does not need that: there is exactly one
 Spreadsheet for the whole event, resolved once by `getKernelSs_()`, the
 same way Pulse's `getPulseSs_()` already worked. Certify's bound and
 standalone shells retire in favour of this when Certify is ported (see
-the repo root's `docs/OVERVIEW.md`); its "many events on one script" standalone use case is
-out of scope for this project.
+the repo root's `docs/OVERVIEW.md`); its "many events on one script"
+standalone use case is out of scope for this project.
 
 ## Tab and Config-key prefixing
 
@@ -57,7 +57,13 @@ out of scope for this project.
 - Every Config key a module owns starts with `<module>.` (Certify
   already did this: `certify.*`). Kernel-level keys (`EventName`,
   `OrganiserName`, `ReplyToEmail`, `AdminDeploymentUrl`) have no prefix
-  and apply across every module.
+  and apply across every module. `EventName`/`OrganiserName`/
+  `ReplyToEmail` are read and written directly by every module's own
+  admin page as of 2026-12-14 - before that date each module kept its
+  own prefixed copy of all three, which meant changing one never
+  changed the others; see `docs/tickets.md`'s "Config key
+  consolidation" note for why that changed and how an already-running
+  Sheet's old values migrate across automatically.
 - Every function a module owns is prefixed too (`ticketsSubmit_`, not
   `submitRegistration`), so the collisions already on record
   (`escapeHtml_` in Tickets and Pulse; `getSheetOrThrow_` and
@@ -113,9 +119,8 @@ own docs already named; this project settles it:
 
 - **Talks** is the only module not yet ported in (deprioritised for
   this build pass - see the repo root's `docs/OVERVIEW.md`). Certify,
-  Pulse and Tickets are
-  all ported; see `docs/certify.md`, `docs/pulse.md`, `docs/tickets.md`
-  for what changed in each.
+  Pulse and Tickets are all ported; see `docs/certify.md`,
+  `docs/pulse.md`, `docs/tickets.md` for what changed in each.
 - Nothing in this project has run on real Apps Script yet. Every
   module's own "not yet tested on real Apps Script" caveat applies to
   the kernel too, and doubly to the Admin-identity change above (the

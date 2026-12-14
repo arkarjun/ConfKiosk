@@ -73,6 +73,63 @@ function moduleConfig_(raw, prefix) {
 var KERNEL_PUBLIC_CONFIG_KEYS_ = ['EventName'];
 
 /**
+ * One-time migration: before this version, EventName, the sender/
+ * organiser name and the reply-to address were each stored as 3-4
+ * separate per-module Config rows (tickets.EventName,
+ * certify.EmailFromName, pulse.ReplyToEmail, and so on), with no
+ * connection between them - changing one never changed the others.
+ * From this version on, every module reads and writes these three
+ * kernel-level rows directly instead (EventName, OrganiserName,
+ * ReplyToEmail above). Called once from setupEverything(), before
+ * seedKernelConfig_ seeds its placeholder defaults, so a kernel row
+ * that is still genuinely missing or blank can be told apart from one
+ * an organiser has already set through this version's shared field.
+ * Checks Tickets, then Certify, then Pulse, in that order, and fills
+ * the kernel row with the first non-blank legacy value found - but
+ * only while that kernel row is still missing, blank, or (EventName
+ * only) still exactly its own un-customised seed value, so this never
+ * overwrites a value already set deliberately. The old per-module
+ * rows are left exactly as they were, unused from now on - nothing is
+ * deleted. See docs/ARCHITECTURE.md "Tab and Config-key prefixing".
+ */
+function migrateSharedConfigKeys_(ss) {
+  var raw = getConfigMap_(ss);
+  var sources = ['tickets.', 'certify.', 'pulse.'];
+
+  function firstNonBlank(suffixes) {
+    for (var i = 0; i < sources.length; i++) {
+      for (var j = 0; j < suffixes.length; j++) {
+        var v = raw[sources[i] + suffixes[j]];
+        if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
+      }
+    }
+    return '';
+  }
+
+  var patch = {};
+
+  var currentEventName = raw.EventName === undefined ? '' : String(raw.EventName).trim();
+  if (!currentEventName || currentEventName === 'My Event 2026') {
+    var eventName = firstNonBlank(['EventName']);
+    if (eventName) patch.EventName = eventName;
+  }
+
+  var currentOrganiser = raw.OrganiserName === undefined ? '' : String(raw.OrganiserName).trim();
+  if (!currentOrganiser) {
+    var organiser = firstNonBlank(['SenderName', 'EmailFromName']);
+    if (organiser) patch.OrganiserName = organiser;
+  }
+
+  var currentReplyTo = raw.ReplyToEmail === undefined ? '' : String(raw.ReplyToEmail).trim();
+  if (!currentReplyTo) {
+    var replyTo = firstNonBlank(['ReplyTo', 'ReplyToEmail']);
+    if (replyTo) patch.ReplyToEmail = replyTo;
+  }
+
+  if (Object.keys(patch).length) setConfigValues_(ss, patch);
+}
+
+/**
  * Pure: replaces {{Placeholder}} tokens with vars[Placeholder]. A
  * placeholder is any text between the braces except another brace, so a
  * column called "Team Name" works as {{Team Name}} (Certify's own

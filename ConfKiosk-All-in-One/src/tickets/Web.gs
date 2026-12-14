@@ -35,7 +35,7 @@ function ticketsDoGet_(e, ss) {
 
   var config = ticketsGetConfig_(ss);
   return renderTemplate_('tickets/ui/Register', {
-    paymentQrDataUri: config.PaymentQrDataUri || '',
+    paymentQrImageUrl: ticketsPaymentQrImageUrl_(config.PaymentQrFileId),
     paymentInstructions: config.PaymentInstructions || ''
   }, config.EventName || 'Registration');
 }

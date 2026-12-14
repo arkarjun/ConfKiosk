@@ -7,7 +7,9 @@ const path = require('path');
 const tests = [
   "sheetstore.test.js",
   "config.test.js",
-  "tickets-questionbank.test.js"
+  "tickets-questionbank.test.js",
+  "tickets-checkin-dates.test.js",
+  "tickets-payment-qr.test.js"
 ];
 let failed = 0;
 console.log('Running tests:\n');

@@ -19,15 +19,15 @@ onto the kernel.
 - **`Questions` is renamed `Tickets_Questions`** - the one genuine tab
   collision with Pulse (see the project decision doc and
   `Tickets_Questions.gs`'s own comment).
-- **Config keys are prefixed `tickets.`**, with one exception:
-  **`AdminDeploymentUrl` is the kernel's own shared, unprefixed key**,
-  not `tickets.AdminDeploymentUrl`. There is exactly one admin
-  deployment for the whole combined project, so one Config row is
-  correct, not a module-owned duplicate - see `TicketsConfig.gs`'s own
-  comment for the fuller reasoning, including the
-  EventName/SenderName/ReplyTo duplication this still leaves across
-  modules (left as-is for this pass, each module's own text,
-  consistent with Certify's and Pulse's already-built pattern).
+- **Config keys are prefixed `tickets.`**, with three exceptions, all
+  the kernel's own shared, unprefixed rows: `AdminDeploymentUrl` -
+  there is exactly one admin deployment for the whole combined
+  project, so one Config row is correct, not a module-owned
+  duplicate - see `TicketsConfig.gs`'s own comment for the fuller
+  reasoning; and `EventName`/`OrganiserName`/`ReplyToEmail` (read in
+  this module as `config.EventName`/`config.SenderName`/
+  `config.ReplyTo`, its own field names, unchanged at every call
+  site) - see "Config key consolidation" below.
 - **Check-in switched from Google sign-in to the kernel's check-in
   PIN.** Before this port, `?page=checkin` was gated exactly like
   `?page=admin` - `requireAdmin_()`, a real signed-in Google account
@@ -88,21 +88,159 @@ onto the kernel.
   `MailApp` or `LockService` and is not unit-tested here, matching the
   project's existing convention of only testing pure logic).
 
+## Config key consolidation (2026-12-14)
+
+Before this date, the event name, the sender/organiser name shown on
+emails, and the reply-to address were each stored as 3-4 separate
+Config rows - `tickets.EventName`/`certify.EventName`/`pulse.EventName`,
+`tickets.SenderName`/`certify.EmailFromName`/`pulse.EmailFromName`,
+`tickets.ReplyTo`/`certify.ReplyToEmail`/`pulse.ReplyToEmail` - with no
+connection between them: changing one never changed the others, so an
+organiser running more than one module had to repeat the same values
+three times and keep them in sync by hand.
+
+From this date on, every module reads and writes the kernel's one
+shared, unprefixed `EventName`/`OrganiserName`/`ReplyToEmail` rows
+directly (see `../kernel/Config.gs`'s `KERNEL_CONFIG_KEYS_` and
+`migrateSharedConfigKeys_`, and `../../docs/ARCHITECTURE.md` "Tab and
+Config-key prefixing"). Each module's admin page still shows its own
+Event name/Sender name/Reply-to fields - they just all write to the
+same three Config rows now, so a change on one module's admin page is
+visible on every other's too. A Sheet already running the old,
+per-module values gets them copied up into the shared rows
+automatically the next time `setupEverything()` runs, checking
+Tickets, then Certify, then Pulse, for the first non-blank value; the
+old per-module rows are left in the Sheet afterwards, unused, not
+deleted.
+
+## Multi-day check-in redesign (2026-12-14)
+
+Before this date, a multi-day event was configured as
+`tickets.EventStartDate` (a start date) plus `tickets.EventDays` (a
+day count) - the admin page computed each day of the event from that
+range. From this date on the admin page's Event settings instead show
+a Single/Multi check-in toggle and, in Multi mode, an explicit list of
+date pickers ("Add another day" to add more, a Remove button on each
+row to take one away) - stored as `tickets.CheckinMode`
+(`single`/`multi`) and `tickets.CheckinDates` (the dates themselves, as
+a JSON array). This matters for an event with a gap day, or whose days
+are not consecutive, which the old start-date-plus-count model could
+not express at all. The dates are always read back deduplicated and
+sorted (`ticketsNormalizeCheckinDates_`/`ticketsParseCheckinDatesJson_`
+in `TicketsConfig.gs`, unit-tested under Node in
+`test/tickets-checkin-dates.test.js`), so filling the pickers in out of
+order, or twice for the same day, is harmless. Nothing about the
+underlying per-day columns changed - the `CheckedIn: <date>`/
+`CheckedInAt: <date>` pair of columns is still keyed by the date
+string itself, not a day index, so `ticketsApplyCheckIn_` (`CheckIn.gs`)
+and the check-in page's day selector needed no change at all. A Sheet
+already running the old `EventStartDate`/`EventDays` fields gets them
+converted into the new `CheckinMode`/`CheckinDates` automatically the
+next time `setupEverything()` runs (`migrateLegacyCheckinConfig_` in
+`Setup.gs`); the old fields are left in the Sheet afterwards, unused,
+not deleted.
+
+## Payment QR image storage (2026-12-14, superseded same day - see below)
+
+The payment QR image an admin uploads was briefly stored as a `data:`
+URI in one Config cell (`tickets.PaymentQrDataUri`) - the same
+self-contained pattern already used for check-in QR codes. A Google
+Sheets cell cannot hold more than 50,000 characters, a hard platform
+ceiling this project cannot raise; `ticketsAdminSavePaymentQr`
+(`Admin.gs`) rejected anything over 48,000 characters to stay safely
+under that, which worked out to roughly 35KB of actual image once the
+~33% base64 encoding overhead was accounted for - short of the ~100KB
+originally asked for. **Replaced the same day by the Drive-based
+design directly below**, which removes this ceiling entirely.
+
+## Payment QR image storage, Drive-backed (2026-12-14, afternoon)
+
+The cell-size ceiling above could not be raised from within this
+project's code, so the image is no longer stored in the Sheet at all:
+`ticketsAdminSavePaymentQr` (`Admin.gs`) now uploads it to Google Drive
+and keeps only the resulting file's ID
+(`tickets.PaymentQrFileId`) in Config. The upload itself is unchanged
+from the registrant/admin's point of view - still the same file picker
+and "Upload QR image" button on the admin page - only where the image
+actually ends up differs.
+
+- **Upload path**: `ticketsExtractDataUriParts_`
+  (`TicketsConfig.gs`, pure, unit-tested) parses the browser's
+  `data:image/<type>;base64,<data>` string into a mime type, base64
+  payload and file extension; `Admin.gs` decodes it, checks it against
+  a generous 5MB sanity cap (a safeguard against an accidental huge
+  upload, not a platform ceiling like the old one), and hands the blob
+  to `ticketsUploadPaymentQrBlob_`. That function finds or creates a
+  dedicated Drive folder (`ticketsFindOrCreateUploadsFolder_`, its ID
+  remembered in `tickets.DriveUploadsFolderId` so later uploads reuse
+  the same folder), trashes whichever file the previous
+  `tickets.PaymentQrFileId` pointed at (replacing an old upload rather
+  than leaving it behind each time an admin changes the image), creates
+  the new file, and shares it "Anyone with the link can view".
+- **Why "Anyone with the link"**: the registration page is public -
+  anyone can open it without a Google sign-in - so the image has to be
+  fetchable the same way. This is not a sensitive file (just a payment
+  QR code), so sharing it this broadly carries no real privacy
+  downside in itself.
+- **Display URL**: `ticketsPaymentQrImageUrl_` (`TicketsConfig.gs`,
+  pure, unit-tested) turns a file ID into
+  `https://drive.google.com/uc?export=view&id=<id>` - the standard way
+  to hotlink a publicly-shared Drive image directly into an `<img>`
+  tag without needing Apps Script's advanced Drive service. If Google
+  ever changes how that URL pattern behaves, the fallback is the Drive
+  advanced service's `thumbnailLink` field instead - not built, since
+  it is not needed today and would mean enabling that service in the
+  manifest.
+- **Two things worth knowing, both a direct consequence of this
+  project's existing "admin pages run as the accessing user" decision
+  (see `ARCHITECTURE.md`'s "Admin identity"), not anything new this
+  feature introduces on its own**:
+  1. The uploaded file lands in whichever admin's own Drive account
+     saved it, not a shared organisational Drive - a different admin
+     later re-uploading a replacement image creates the new file under
+     their own account instead (the old one still gets trashed either
+     way). If that admin later loses Drive access, or manually deletes
+     the file from their own Drive, the image on the registration page
+     would break until a current admin re-uploads it from the admin
+     page.
+  2. The first time any admin clicks "Upload QR image", Google will
+     show that admin a one-time authorisation prompt for Drive access,
+     since this is the first feature in the project to need it.
+- **OAuth scope note**: this project has never explicitly declared
+  `oauthScopes` in `appsscript.json`, relying on Apps Script's
+  automatic scope detection throughout; `DriveApp` calls bring in the
+  broad `.../auth/drive` scope that way, rather than the narrower
+  `.../auth/drive.file` scope (limited to files the app itself
+  created) that this feature's actual Drive usage would in principle
+  allow. Narrowing that would mean explicitly listing every scope the
+  whole combined project needs (Sheets, Gmail/MailApp, etc.) in the
+  manifest, which risks breaking something else if any scope is missed
+  and cannot be verified without a live deployment - left as a possible
+  future hardening step rather than done blind as part of this change.
+- **Migration**: `migratePaymentQrToDrive_` (`Setup.gs`) runs once from
+  `ticketsSetup_`, before `seedTicketsConfig_`: if
+  `tickets.PaymentQrFileId` is already set, it is a no-op; otherwise,
+  if the legacy `tickets.PaymentQrDataUri` cell still holds an image,
+  it is uploaded to Drive the same way a fresh admin upload would be.
+  Wrapped in a try/catch that logs rather than throws, so a Drive
+  failure here cannot block the rest of setup. The legacy cell itself
+  is left in the Sheet afterwards, unused, not deleted.
+
 ## Not ported (deliberately out of scope for this pass)
 
 - Razorpay payment-link creation - this was already unwired in the
-  original (`ticketsSubmitRegistration`'s own comment says so); a
-  non-zero price still just parks the registration as Pending Payment.
-- Camera-based QR scanning at check-in - the original's own comment
-  already flagged this as a future follow-up; only the typed-code path
-  exists.
+  original (`ticketsSubmitRegistration`'s own comment says so). A
+  non-zero price does not go straight to Pending Payment any more,
+  though: this project's own manual payment-verification flow (a QR
+  code the registrant pays into, then a payment reference and sender ID
+  for an admin to check against a bank/UPI statement) has replaced it,
+  rather than restoring Razorpay itself.
 
 ## Still unverified
 
 Tickets' underlying registration/coupon/check-in logic has been live
 and fixed (the `requireAdmin_()`/`getActiveUser()` auth bypass, see
 the repo root's `docs/OVERVIEW.md`), but the check-in PIN model, the
-`ss`-threading
-refactor, and the kernel integration as a whole are new in this port
-and, like every other module in this build, untested on real Apps
-Script so far.
+`ss`-threading refactor, and the kernel integration as a whole are new
+in this port and, like every other module in this build, untested on
+real Apps Script so far.

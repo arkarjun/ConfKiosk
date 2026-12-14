@@ -61,6 +61,7 @@ function setupEverything() {
   }
 
   ensureSharedTabs_(ss);
+  migrateSharedConfigKeys_(ss);
   seedKernelConfig_(ss);
 
   var admins = ss.getSheetByName(SHEET_ADMINS);

@@ -17,7 +17,7 @@ const tests = [
   'pulse-config.test.js', 'pulse-questions.test.js', 'pulse-responses.test.js',
   'pulse-attendees.test.js', 'pulse-mailer.test.js',
   // tickets (new: Tickets never had Node tests before this port)
-  'tickets-questionbank.test.js'
+  'tickets-questionbank.test.js', 'tickets-checkin-dates.test.js', 'tickets-payment-qr.test.js'
 ];
 let failed = 0;
 console.log('Running tests:\n');

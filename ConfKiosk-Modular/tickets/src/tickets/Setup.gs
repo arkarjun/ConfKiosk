@@ -80,6 +80,8 @@ function ticketsSetup_(ss) {
   ensureColumns_(registrations, registrationsHeaders);
   var dashboard = ensureSheet_(ss, SHEET_DASHBOARD, ['Metric', 'Value']);
 
+  migrateLegacyCheckinConfig_(ss);
+  migratePaymentQrToDrive_(ss);
   seedTicketsConfig_(ss);
 
   if (ticketTypes.getLastRow() < 2) {
@@ -100,6 +102,78 @@ function ticketsSetup_(ss) {
   buildTicketsDashboard_(dashboard);
 
   applyModuleTabColors_(ss, 'tickets', [SHEET_TICKET_TYPES, SHEET_TICKETS_QUESTIONS, SHEET_COUPONS, SHEET_REGISTRATIONS, SHEET_DASHBOARD]);
+}
+
+/**
+ * One-time migration: before this version, a multi-day event was set
+ * up as tickets.EventStartDate (a start date) + tickets.EventDays (a
+ * day count). From this version on the admin page's Event settings
+ * instead store an explicit, admin-picked list of dates - a Single/
+ * Multi check-in toggle (tickets.CheckinMode) plus the dates
+ * themselves (tickets.CheckinDates, a JSON array) - see
+ * TicketsConfig.gs's ticketsGetEventDates_ and docs/tickets.md. Runs
+ * once, before seedTicketsConfig_ seeds CheckinMode/CheckinDates'
+ * defaults, so it can tell "never configured" apart from
+ * "deliberately single-day": if tickets.CheckinMode is already
+ * present (set by an earlier run of this same migration, or because
+ * an admin has already used the new Single/Multi toggle), this is a
+ * no-op. EventStartDate/EventDays are left in the Sheet exactly as
+ * they were, unused from now on - nothing is deleted.
+ */
+function migrateLegacyCheckinConfig_(ss) {
+  var raw = getConfigMap_(ss);
+  if (raw['tickets.CheckinMode'] !== undefined) return;
+  var startRaw = String(raw['tickets.EventStartDate'] || '').trim();
+  var days = Number(raw['tickets.EventDays']) || 1;
+  var dates = [];
+  if (startRaw && days > 1) {
+    var start = new Date(startRaw + 'T00:00:00');
+    if (!isNaN(start.getTime())) {
+      for (var i = 0; i < days; i++) {
+        var d = new Date(start.getTime());
+        d.setDate(d.getDate() + i);
+        dates.push(Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd'));
+      }
+    }
+  }
+  setConfigValues_(ss, {
+    'tickets.CheckinMode': dates.length ? 'multi' : 'single',
+    'tickets.CheckinDates': JSON.stringify(dates)
+  });
+}
+
+/**
+ * One-time migration: before this version, the payment QR code image
+ * was stored directly in a Config cell as a data: URI
+ * (tickets.PaymentQrDataUri), capped at roughly 35KB by a hard Google
+ * Sheets cell-size limit. From this version on it is uploaded to
+ * Google Drive instead and only the file's ID is kept in Config
+ * (tickets.PaymentQrFileId) - see TicketsConfig.gs's
+ * ticketsPaymentQrImageUrl_ and docs/tickets.md's "Payment QR image
+ * storage" note. Runs once, before seedTicketsConfig_ seeds
+ * PaymentQrFileId's blank default: if tickets.PaymentQrFileId is
+ * already present (set by an earlier run of this same migration, or
+ * because an admin has already re-uploaded via the new Drive-backed
+ * flow), this is a no-op. tickets.PaymentQrDataUri is left in the
+ * Sheet exactly as it was, unused from now on - nothing is deleted.
+ * Wrapped in a try/catch: a Drive failure here (for example, this
+ * runs in a context with no Drive authorisation yet) is logged rather
+ * than thrown, so it cannot block the rest of setup - an admin can
+ * always just re-upload the QR image from the admin page afterwards.
+ */
+function migratePaymentQrToDrive_(ss) {
+  var raw = getConfigMap_(ss);
+  if (raw['tickets.PaymentQrFileId'] !== undefined && raw['tickets.PaymentQrFileId'] !== '') return;
+  var legacy = String(raw['tickets.PaymentQrDataUri'] || '').trim();
+  if (!legacy) return;
+  try {
+    var parts = ticketsExtractDataUriParts_(legacy);
+    if (!parts) return;
+    var blob = Utilities.newBlob(Utilities.base64Decode(parts.base64), parts.mimeType, 'payment-qr.' + parts.extension);
+    ticketsUploadPaymentQrBlob_(ss, blob);
+  } catch (err) {
+    log_(ss, 'tickets', 'setup', 'payment_qr_migration_failed', String(err));
+  }
 }
 
 /** Adds any tickets.* Config keys that are missing. Existing values are left alone. */
@@ -226,10 +300,10 @@ function ticketsReadmeRows_() {
     ['Registrations', 'Answers', "Historical only. Registrations made before every question had its own column stored all their answers here as one JSON blob - that data is untouched and still readable, but no new registration writes to this column any more. See ticketsBackfillQuestionColumns_ in Setup.gs if you want an old registration's answers copied into the newer per-question columns too."],
     ['Registrations', '(one "Certificate: ..." column per certificate type)', "TRUE/FALSE, one column per certificate type currently configured in Certify (only appears if Certify is set up on this Sheet). Tick TRUE yourself to mark a registrant for that certificate - this is purely a flag for you to track manually; nothing here sends a certificate or changes anything in Certify automatically."],
     ['Registrations', 'QRCode', "A self-generated QR code image (a long data: URI, not a link) encoding CheckInCode, not the full RegistrationId. It's normal for this cell to look like a huge blob of text."],
-    ['Registrations', 'CheckedIn', 'TRUE once the registrant has been checked in at the venue on at least one day. On a multi-day event (see EventStartDate/EventDays above) this is set the first time any day is checked in, and CheckedInAt/CheckedInBy then track the most recent check-in across any day - the separate per-day columns below hold each day\'s own status.'],
+    ['Registrations', 'CheckedIn', 'TRUE once the registrant has been checked in at the venue on at least one day. On a multi-day event (see CheckinMode/CheckinDates above) this is set the first time any day is checked in, and CheckedInAt/CheckedInBy then track the most recent check-in across any day - the separate per-day columns below hold each day\'s own status.'],
     ['Registrations', 'CheckInCode', 'A short 6-character code (also shown as text in the confirmation email, and encoded into the QRCode image) for typing in, searching by, or scanning at the check-in page.'],
     ['Registrations', 'CheckedInBy', 'Who recorded the most recent check-in. Always ends "(checkin-pin)", since check-in uses the shared check-in PIN rather than a Google sign-in - no individual volunteer\'s identity is verified - but a staff member can optionally type their own name on the check-in page, which is included here and in the Log tab for a rough attribution trail.'],
-    ['Registrations', '(one "CheckedIn: <date>"/"CheckedInAt: <date>" pair per event day)', 'Only appears once EventStartDate and EventDays (2 or more) are set in Config - see those two rows above. One TRUE/FALSE + timestamp pair per event day, so the same registrant can be checked in separately on each day rather than just once overall. A registration already checked in for one day can still be checked in for a different day; it is only rejected as "already checked in" for the same day twice.'],
+    ['Registrations', '(one "CheckedIn: <date>"/"CheckedInAt: <date>" pair per event day)', 'Only appears once CheckinMode is set to multi and at least one date is listed in CheckinDates - see those two rows above, set from the admin page\'s Event settings, not hand-edited here. One TRUE/FALSE + timestamp pair per event day, so the same registrant can be checked in separately on each day rather than just once overall. A registration already checked in for one day can still be checked in for a different day; it is only rejected as "already checked in" for the same day twice.'],
     ['Dashboard', '(all)', "Live formulas reading from Registrations/Coupons. Don't hand-edit; they will be overwritten if setup ever regenerates this tab."]
   ]);
   return rows;

@@ -42,10 +42,20 @@
     <div class="field"><label>Email delay (hours) - shown to registrants after they submit payment proof</label><input type="number" id="s_paymentDelayHours" min="0"></div>
     <div class="field"><label>Support email (shown if the ticket has not arrived in time)</label><input type="email" id="s_supportEmail"></div>
 
-    <h3>Check-in (multi-day events)</h3>
-    <p class="hint">Leave both as they are (blank / 1) for a single-day event - check-in then uses one shared "checked in" status, exactly as before this setting existed. Fill both in to let the check-in page check attendees in separately on each day of the event.</p>
-    <div class="field"><label>Event start date</label><input type="date" id="s_eventStartDate"></div>
-    <div class="field"><label>Number of event days</label><input type="number" id="s_eventDays" min="1" value="1"></div>
+    <h3>Check-in</h3>
+    <p class="hint">Single check-in: one shared "checked in" status for the whole event, exactly as before this setting existed. Multi check-in: pick each day of the event below - attendees are then checked in separately on each one.</p>
+    <div class="field">
+      <label>Check-in mode</label>
+      <div class="mode-tabs">
+        <button type="button" class="mode-tab active" data-checkin-mode="single">Single check-in</button>
+        <button type="button" class="mode-tab" data-checkin-mode="multi">Multi check-in</button>
+      </div>
+    </div>
+    <div class="field" id="checkinDatesWrap" hidden>
+      <label>Event days</label>
+      <div id="checkinDatesList"></div>
+      <button type="button" id="addCheckinDayBtn" class="secondary">Add another day</button>
+    </div>
 
     <button type="button" id="saveSettingsBtn" class="primary">Save settings</button>
   </section>
@@ -169,9 +179,15 @@
         document.getElementById('s_paymentInstructions').value = s.paymentInstructions;
         document.getElementById('s_paymentDelayHours').value = s.paymentDelayHours;
         document.getElementById('s_supportEmail').value = s.supportEmail;
-        document.getElementById('qrStatus').textContent = s.hasPaymentQr ? 'A QR code is currently saved.' : 'No QR code saved yet.';
-        document.getElementById('s_eventStartDate').value = s.eventStartDate;
-        document.getElementById('s_eventDays').value = s.eventDays;
+        document.getElementById('qrStatus').textContent = s.paymentQrImageUrl ? 'A QR code is currently saved.' : 'No QR code saved yet.';
+        if (s.paymentQrImageUrl) {
+          document.getElementById('qrPreview').src = s.paymentQrImageUrl;
+          document.getElementById('qrPreview').style.display = 'block';
+        }
+        setCheckinMode(s.checkinMode === 'multi' ? 'multi' : 'single');
+        document.getElementById('checkinDatesList').innerHTML = '';
+        (s.checkinDates || []).forEach(function (d) { addCheckinDayRow(d); });
+        if (s.checkinMode === 'multi' && !(s.checkinDates || []).length) addCheckinDayRow('');
       }).withFailureHandler(function (err) {
         document.getElementById('settingsMessage').textContent = 'Could not load settings: ' + err.message;
         document.getElementById('settingsMessage').className = 'message error';
@@ -192,8 +208,8 @@
         paymentInstructions: document.getElementById('s_paymentInstructions').value,
         paymentDelayHours: Number(document.getElementById('s_paymentDelayHours').value),
         supportEmail: document.getElementById('s_supportEmail').value,
-        eventStartDate: document.getElementById('s_eventStartDate').value,
-        eventDays: Number(document.getElementById('s_eventDays').value)
+        checkinMode: checkinMode,
+        checkinDates: currentCheckinDates()
       };
       google.script.run
         .withSuccessHandler(function (result) {
@@ -211,6 +227,41 @@
         .ticketsAdminSaveSettings(payload);
     }
 
+    // ---- Check-in: Single/Multi toggle + per-day date rows ----
+    var checkinMode = 'single';
+    function setCheckinMode(mode) {
+      checkinMode = (mode === 'multi') ? 'multi' : 'single';
+      document.querySelectorAll('[data-checkin-mode]').forEach(function (b) {
+        b.classList.toggle('active', b.dataset.checkinMode === checkinMode);
+      });
+      document.getElementById('checkinDatesWrap').hidden = (checkinMode !== 'multi');
+      if (checkinMode === 'multi' && !document.querySelectorAll('.checkin-date-input').length) addCheckinDayRow('');
+    }
+    function addCheckinDayRow(value) {
+      var list = document.getElementById('checkinDatesList');
+      var row = document.createElement('div');
+      row.className = 'row checkin-date-row';
+      row.style.marginBottom = '8px';
+      var input = document.createElement('input');
+      input.type = 'date';
+      input.className = 'checkin-date-input';
+      input.style.flex = '1';
+      if (value) input.value = value;
+      var removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'secondary';
+      removeBtn.textContent = 'Remove';
+      removeBtn.addEventListener('click', function () { row.remove(); });
+      row.appendChild(input);
+      row.appendChild(removeBtn);
+      list.appendChild(row);
+    }
+    function currentCheckinDates() {
+      return Array.prototype.slice.call(document.querySelectorAll('.checkin-date-input'))
+        .map(function (el) { return el.value; })
+        .filter(function (v) { return v; });
+    }
+
     function saveQr() {
       var msg = document.getElementById('qrMessage');
       if (!pendingQrDataUri) {
@@ -225,6 +276,8 @@
           if (result.ok) {
             msg.textContent = 'Saved.';
             document.getElementById('qrStatus').textContent = 'A QR code is currently saved.';
+            document.getElementById('qrPreview').src = result.imageUrl;
+            document.getElementById('qrPreview').style.display = 'block';
           } else {
             msg.textContent = result.error;
           }
@@ -577,6 +630,10 @@
       });
 
       document.getElementById('saveSettingsBtn').addEventListener('click', saveSettings);
+      document.querySelectorAll('[data-checkin-mode]').forEach(function (b) {
+        b.addEventListener('click', function () { setCheckinMode(b.dataset.checkinMode); });
+      });
+      document.getElementById('addCheckinDayBtn').addEventListener('click', function () { addCheckinDayRow(''); });
       document.getElementById('saveQrBtn').addEventListener('click', saveQr);
       document.getElementById('qrFile').addEventListener('change', function (e) {
         var file = e.target.files[0];
