@@ -70,9 +70,10 @@ check-in) and an **Admin** one (every admin page).
    don't fix this first.
 
 4. **Run first-time setup.** In the Apps Script editor, open `Setup.gs`,
-   pick `setupEverything` from the function dropdown, and run it (the
-   person approves the permissions prompt, since this has to run as the
-   project owner). This creates the event Sheet.
+   pick `setupEverything` (defined in that same file) from the function
+   dropdown, and run it (the person approves the permissions prompt,
+   since this has to run as the project owner). This creates the event
+   Sheet.
 
 5. **Find the new Sheet.** There is no setup email; look in the Apps
    Script editor's Executions log (left sidebar) for the most recent run
@@ -95,10 +96,10 @@ check-in) and an **Admin** one (every admin page).
    the `AdminDeploymentUrl` row.
 
 9. **Set a check-in PIN**, if check-in is wanted: run
-   `setCheckinPin_("choose-a-pin")` from the Apps Script editor (owner
-   only - it is not reachable from any deployment). Give the chosen PIN
-   to check-in desk staff directly; do not write it into any file you
-   commit or any page you publish.
+   `setCheckinPin_("choose-a-pin")` (in `Auth.gs`) from the Apps Script
+   editor (owner only - it is not reachable from any deployment). Give
+   the chosen PIN to check-in desk staff directly; do not write it into
+   any file you commit or any page you publish.
 
 10. **Fill in the Config tab** for the actual event: event name, sender
     name, reply-to email, and (if the event runs over more than one day)
@@ -116,12 +117,13 @@ check-in) and an **Admin** one (every admin page).
 
 - **`clasp`'s `rootDir` does not reliably strip itself from pushed file
   names** (a known, longstanding clasp issue, not specific to this
-  project). Setting `rootDir: "src"` in `.clasp.json` can still push every
-  file with a `src/` prefix in its Apps Script name, which breaks every
-  `includeFile_()` call in the code (they expect unprefixed names). The
-  robust fix, already reflected in step 2 above, is to put `.clasp.json`
-  (with no `rootDir` key at all) directly inside `src/`, and always run
-  clasp commands with `src/` as the working directory.
+  project). Setting `rootDir: "src"` in `.clasp.json` can still push
+  every file with a `src/` prefix in its Apps Script name, which breaks
+  every `includeFile_()` call in the code (`Web.gs`; it expects
+  unprefixed names). The robust fix, already reflected in step 2 above,
+  is to put `.clasp.json` (with no `rootDir` key at all) directly
+  inside `src/`, and always run clasp commands with `src/` as the
+  working directory.
 - **A deployment is pinned to whatever version it was created against.**
   Pushing new code does not update an existing deployment. After any
   `clasp push`, go to Manage deployments, edit each deployment, and

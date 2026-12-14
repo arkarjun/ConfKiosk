@@ -72,7 +72,7 @@ Kernel (`src/kernel/`):
 
 - `SheetStore.gs` - low-level Sheet helpers shared by every module
 - `Config.gs` - the shared Config tab; kernel-level keys, the module-prefix convention, and the shared `fillTemplate_`/`parseBool_`
-- `Auth.gs` - admin authorisation, the owner-only setup guard, check-in PIN authorisation
+- `Auth.gs` - admin authorisation (`requireAdmin_`, `isEmailAdmin_`), the owner-only setup guard (`requireOwner_`), check-in PIN authorisation (`requireCheckinPin_`, `setCheckinPin_`)
 - `Log.gs` - the shared, append-only Log tab
 - `TabColor.gs` - one tab colour per module, applied by each module's own setup
 - `ReadMe.gs` - regenerates the ReadMe tab from the kernel section plus each present module's own section

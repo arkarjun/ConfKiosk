@@ -11,10 +11,11 @@ kernel.
 
 - **No own Config/Admins/Log tabs.** Pulse never had an EventContext
   (it was always a single-Sheet script), so this port was simpler than
-  Certify's: `getConfigMap_`/`setConfigValues_`, `getActiveEmail_`/
-  `isEmailAdmin_`/`requireAdmin_` and `log_` are all the kernel's now;
-  Pulse's own `Auth.gs` (near-identical to the kernel's) and the
-  Config/Admins/Log parts of `SheetStore.gs`/`Setup.gs` are not ported.
+  Certify's: `getConfigMap_`/`setConfigValues_` (`Config.gs`),
+  `getActiveEmail_`/`isEmailAdmin_`/`requireAdmin_` (`Auth.gs`) and
+  `log_` (`Log.gs`) are all the kernel's now; Pulse's own `Auth.gs`
+  (near-identical to the kernel's) and the Config/Admins/Log parts of
+  `SheetStore.gs`/`Setup.gs` are not ported.
 - **Config keys are prefixed `pulse.`** in the shared Config tab
   (`pulse.FormTitle`, and so on - see `src/pulse/PulseConfig.gs`), with
   one exception since 2026-12-14: `EventName`, `EmailFromName` and
@@ -42,27 +43,29 @@ kernel.
 - **Every public (`google.script.run`-callable) function is prefixed**
   `pulse*` - `formLoad`/`formSubmit`/`adminLoad`/`adminSetFormOpen`/
   `adminImportAttendees`/`adminSendTest`/`adminSendBatch` all became
-  `pulseFormLoad` and so on. `src/pulse/ui/Form.html` and `Admin.html`
-  are otherwise unchanged from `pulse/src/ui/` and were machine-renamed
+  `pulseFormLoad` and so on (all now in `Web.gs`).
+  `src/pulse/ui/Form.html` and `Admin.html` are otherwise unchanged
+  from `pulse/src/ui/` and were machine-renamed
   to match (`Form.html` calls through `google.script.run.pulseX(...)`
   directly; `Admin.html` calls through a shared `call(fnName, ...)`
   helper, so its renames are string-literal changes, not call-site
-  changes - both checked, no un-prefixed `form*`/`admin*` calls
-  remain).
+  changes - both checked, no un-prefixed `form*`/`admin*` calls remain).
 - **A handful of generic-sounding private helpers were prefixed too**,
   even though nothing collides with them yet: `getConfig_` ->
   `pulseGetConfig_`, `setConfigValue_` -> `pulseSetConfigValue_`,
   `publicConfig_` -> `pulsePublicConfig_`, `formOpenState_` ->
-  `pulseFormOpenState_`, and every function in `Mailer.gs`
-  (`buildEmail_`, `sendProblems_`, `planBatch_`, `readOutbox_`,
-  `outboxStatusMap_`, `mailOptions_`, `sendTest_`, `sendBatch_`,
-  `sendStatus_`). These are private (trailing `_`) but plain enough
-  names that Tickets, when it is ported in (build-order step 4), could
+  `pulseFormOpenState_` (all four now in `PulseConfig.gs`), and every
+  function in `Mailer.gs` (`buildEmail_`, `sendProblems_`,
+  `planBatch_`, `readOutbox_`, `outboxStatusMap_`, `mailOptions_`,
+  `sendTest_`, `sendBatch_`, `sendStatus_`). These are private
+  (trailing `_`) but plain enough names that Tickets, when it is ported
+  in (build-order step 4), could
   plausibly define the same name for its own purposes - the kernel's
   one global scope means whichever file loads last would silently win,
   so these were prefixed defensively rather than waiting to find out.
   `escapeHtml_`/`simplePage_`/`doGet` are not ported at all - they are
-  the kernel's (`pulseDoGet_` is the new seam; `simplePage_`'s kernel
+  the kernel's (`escapeHtml_` in `SheetStore.gs`, `simplePage_` in
+  `Web.gs`; `pulseDoGet_` is the new seam; `simplePage_`'s kernel
   version takes an extra optional `extraHtml` argument Pulse never
   used, so the call sites needed no change).
 - **`Questions.gs`'s names were deliberately left unprefixed** (
@@ -76,8 +79,8 @@ kernel.
   loader (`test/pulse-load.js`, mirroring the original `pulse/test/load.js`
   but pulling from the kernel + `src/pulse/` instead of one flat `src/`).
   `config`/`mailer` were rewritten (not just path-fixed) to match the
-  renamed functions and `pulseConfigFromRaw_`'s new input shape (an
-  already-prefix-stripped flat object, where the original
+  renamed functions and `pulseConfigFromRaw_`'s (`PulseConfig.gs`) new
+  input shape (an already-prefix-stripped flat object, where the original
   `configFromRows_` took raw Key/Value sheet rows).
 
 ## Not ported (deliberately out of scope for this pass)

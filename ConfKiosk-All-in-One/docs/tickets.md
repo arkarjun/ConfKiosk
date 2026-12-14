@@ -14,8 +14,8 @@ onto the kernel.
   a parameter; every ported function now takes `ss` explicitly instead
   (matching Certify's and Pulse's own pre-existing style, which this
   port makes consistent project-wide), resolved once per request at
-  the kernel seam (`ticketsDoGet_`) or at the top of each public
-  function (`getKernelSs_()`).
+  the kernel seam (`ticketsDoGet_`, `Web.gs`) or at the top of each
+  public function (the kernel's `getKernelSs_()`, `Setup.gs`).
 - **`Questions` is renamed `Tickets_Questions`** - the one genuine tab
   collision with Pulse (see the project decision doc and
   `Tickets_Questions.gs`'s own comment).
@@ -30,17 +30,17 @@ onto the kernel.
   site) - see "Config key consolidation" below.
 - **Check-in switched from Google sign-in to the kernel's check-in
   PIN.** Before this port, `?page=checkin` was gated exactly like
-  `?page=admin` - `requireAdmin_()`, a real signed-in Google account
-  checked against the Admins tab - which only worked at all because of
-  the same Workspace-domain limitation the whole admin/check-in
-  identity decision exists to work around (see
+  `?page=admin` - `requireAdmin_()` (the kernel's `Auth.gs`), a real
+  signed-in Google account checked against the Admins tab - which only
+  worked at all because of the same Workspace-domain limitation the
+  whole admin/check-in identity decision exists to work around (see
   `../../docs/ARCHITECTURE.md` "Admin identity"). This port applies
   that already-decided project-wide fix to Tickets specifically:
-  `ticketsCheckInByCode(code, pin)` now calls the kernel's
-  `requireCheckinPin_(pin)`, the check-in page itself needs no sign-in
-  at all and can run on the public deployment, and the actor recorded
-  in the Log tab and the Registrations sheet's CheckedInBy column is
-  the fixed string `"checkin-pin"` rather than an email - the
+  `ticketsCheckInByCode(code, pin)` (`CheckIn.gs`) now calls the
+  kernel's `requireCheckinPin_(pin)`, the check-in page itself needs no
+  sign-in at all and can run on the public deployment, and the actor
+  recorded in the Log tab and the Registrations sheet's CheckedInBy
+  column is the fixed string `"checkin-pin"` rather than an email - the
   documented trade-off (no per-volunteer audit granularity at
   check-in). Every other admin action in Tickets (releasing a
   registration, generating coupons) is unaffected and still uses
@@ -62,8 +62,9 @@ onto the kernel.
   `requireCheckinPin_(pin)` gating and the `tickets` prefix
   consistently, closing the specific `getConfig()`/`isAdmin(email)`/
   `logEvent(...)` naming gap (these three are now the kernel's own
-  `getConfigMap_`/`isEmailAdmin_`/`log_`, not reachable from
-  `google.script.run` under their old bare names at all).
+  `getConfigMap_`/`isEmailAdmin_`/`log_` - `Config.gs`, `Auth.gs` and
+  `Log.gs` respectively - not reachable from `google.script.run` under
+  their old bare names at all).
 - **`escapeHtml_` and the `{{token}}` templating (`applyEmailTokens_`)
   are the kernel's** (`escapeHtml_` in `SheetStore.gs`, `fillTemplate_`
   in `Config.gs`) - Tickets' own copies were near-identical and are not
@@ -170,8 +171,9 @@ actually ends up differs.
   payload and file extension; `Admin.gs` decodes it, checks it against
   a generous 5MB sanity cap (a safeguard against an accidental huge
   upload, not a platform ceiling like the old one), and hands the blob
-  to `ticketsUploadPaymentQrBlob_`. That function finds or creates a
-  dedicated Drive folder (`ticketsFindOrCreateUploadsFolder_`, its ID
+  to `ticketsUploadPaymentQrBlob_` (`Admin.gs`). That function finds
+  or creates a dedicated Drive folder
+  (`ticketsFindOrCreateUploadsFolder_`, also in `Admin.gs`, its ID
   remembered in `tickets.DriveUploadsFolderId` so later uploads reuse
   the same folder), trashes whichever file the previous
   `tickets.PaymentQrFileId` pointed at (replacing an old upload rather
@@ -218,8 +220,9 @@ actually ends up differs.
   and cannot be verified without a live deployment - left as a possible
   future hardening step rather than done blind as part of this change.
 - **Migration**: `migratePaymentQrToDrive_` (`Setup.gs`) runs once from
-  `ticketsSetup_`, before `seedTicketsConfig_`: if
-  `tickets.PaymentQrFileId` is already set, it is a no-op; otherwise,
+  `ticketsSetup_`, before `seedTicketsConfig_` (both also in
+  `Setup.gs`): if `tickets.PaymentQrFileId` is already set, it is a
+  no-op; otherwise,
   if the legacy `tickets.PaymentQrDataUri` cell still holds an image,
   it is uploaded to Drive the same way a fresh admin upload would be.
   Wrapped in a try/catch that logs rather than throws, so a Drive
@@ -229,7 +232,8 @@ actually ends up differs.
 ## Not ported (deliberately out of scope for this pass)
 
 - Razorpay payment-link creation - this was already unwired in the
-  original (`ticketsSubmitRegistration`'s own comment says so). A
+  original (`ticketsSubmitRegistration`'s own comment, in
+  `Registration.gs`, says so). A
   non-zero price does not go straight to Pending Payment any more,
   though: this project's own manual payment-verification flow (a QR
   code the registrant pays into, then a payment reference and sender ID

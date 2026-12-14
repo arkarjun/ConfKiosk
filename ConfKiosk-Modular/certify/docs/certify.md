@@ -17,13 +17,14 @@ kernel.
   because there is exactly one Sheet. See
   `../docs/ARCHITECTURE.md` "One Sheet, no EventContext".
 - **Config and Admins are the kernel's.** `getConfigMap_`/
-  `setConfigValues_` are identical to Certify's originals (copied
-  near-verbatim into the kernel), so `CertTypes.gs`, `CertConfig.gs`
-  (the certificate-specific settings read/write that used to live in
-  Certify's own `Config.gs`), `Issued.gs`, `Participants.gs`,
-  `Render.gs` needed no logic changes beyond `ctx.ss` becoming `ss`.
-  `requireAdmin_`/`isEmailAdmin_` are the kernel's, checking the one
-  shared `Admins` tab - Certify no longer has its own.
+  `setConfigValues_` (now in the kernel's `Config.gs`) are identical to
+  Certify's originals (copied near-verbatim into the kernel), so
+  `CertTypes.gs`, `CertConfig.gs` (the certificate-specific settings
+  read/write that used to live in Certify's own `Config.gs`),
+  `Issued.gs`, `Participants.gs`, `Render.gs` needed no logic changes
+  beyond `ctx.ss` becoming `ss`.
+  `requireAdmin_`/`isEmailAdmin_` (the kernel's `Auth.gs`) check the
+  one shared `Admins` tab now - Certify no longer has its own.
 - **fillTemplate_ moved to the kernel** (`../kernel/Config.gs`), since
   Certify's version (placeholders with spaces, e.g. `{{Team Name}}`,
   case-insensitive fallback) was a strict superset of what Pulse's
@@ -32,12 +33,13 @@ kernel.
   (`test/email-template.test.js` tests it against the same cases).
 - **Every public (`google.script.run`-callable) function is prefixed**
   `certify*` - `adminGetState` is now `certifyAdminGetState`, and
-  so on for all fifteen functions the Admin and Participant pages call.
-  `src/certify/ui/AdminPanel.html` and `ParticipantPortal.html` are
-  otherwise unchanged from `certify/src/ui/` and were machine-renamed
-  to match (every call site checked - see the port's own working
-  notes). `certifyDoGet_(e, ss)` replaces the old `doGet`/`adminCtx_`
-  pair; it still decides Admin vs Participant purely by whether the
+  so on for all fifteen functions the Admin and Participant pages
+  call (all fifteen live in `Web.gs`). `src/certify/ui/AdminPanel.html`
+  and `ParticipantPortal.html` are otherwise unchanged from
+  `certify/src/ui/` and were machine-renamed to match (every call site
+  checked - see the port's own working notes). `certifyDoGet_(e, ss)`
+  (`Web.gs`) replaces the old `doGet`/`adminCtx_` pair; it still decides
+  Admin vs Participant purely by whether the
   visitor is a recognised admin, exactly as before.
 - **Tabs**: `Participants` and `Certify_Issued` are unchanged in name
   (see `../docs/ARCHITECTURE.md` "Tab naming, colour and dashboards"

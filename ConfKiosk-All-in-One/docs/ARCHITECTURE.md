@@ -35,11 +35,12 @@ Certify's old bound/standalone split used an `EventContext` object
 (`{ ss, adminsSs, eventId }`) specifically so the same core logic could
 run against either one event's own Sheet or a shared registry of many
 events. The combined project does not need that: there is exactly one
-Spreadsheet for the whole event, resolved once by `getKernelSs_()`, the
-same way Pulse's `getPulseSs_()` already worked. Certify's bound and
-standalone shells retire in favour of this when Certify is ported (see
-the repo root's `docs/OVERVIEW.md`); its "many events on one script"
-standalone use case is out of scope for this project.
+Spreadsheet for the whole event, resolved once by `getKernelSs_()`
+(`Setup.gs`), the same way Pulse's `getPulseSs_()` already worked.
+Certify's bound and standalone shells retire in favour of this when
+Certify is ported (see the repo root's `docs/OVERVIEW.md`); its "many
+events on one script" standalone use case is out of scope for this
+project.
 
 ## Tab and Config-key prefixing
 
@@ -68,7 +69,8 @@ standalone use case is out of scope for this project.
   `submitRegistration`), so the collisions already on record
   (`escapeHtml_` in Tickets and Pulse; `getSheetOrThrow_` and
   `getHeaderMap_` in Pulse and Certify) do not reappear - those three
-  are kernel functions now, and a module never redefines them.
+  are kernel functions now (all in `SheetStore.gs`), and a module never
+  redefines them.
 
 ## Admin identity
 

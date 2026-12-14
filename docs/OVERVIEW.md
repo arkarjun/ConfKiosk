@@ -120,7 +120,8 @@ Every module, and the kernel, follows these:
   out the email itself, checks `Admins` (the owner is always allowed)
   and returns it; that returned email is what gets logged.
 - Setup functions are owner-only: the kernel's `requireOwner_()`
-  compares `Session.getActiveUser()` to `Session.getEffectiveUser()`
+  (`ConfKiosk-All-in-One/src/kernel/Auth.gs`) compares
+  `Session.getActiveUser()` to `Session.getEffectiveUser()`
   (not Drive ownership, which may not exist before the Sheet is
   created), so they only work from the Apps Script editor or a
   deployment the owner themself is using.
@@ -169,7 +170,8 @@ changed during the 2026-12-11 port**: it now takes `ss` as well as
 `email` (every Tickets function does, post-port - see
 `docs/tickets.md`), where the pre-combined version took only `email`
 and resolved the Spreadsheet internally. When Talks is built, call it
-with the kernel's `ss` (e.g. `getKernelSs_()`), not the old one-argument
+with the kernel's `ss` (e.g. `getKernelSs_()` in
+`ConfKiosk-All-in-One/src/kernel/Setup.gs`), not the old one-argument
 form.
 
 **Tickets -> Pulse (attendee list).** Pulse feedback is **anonymous**.
@@ -220,16 +222,18 @@ without Tickets present.
   `logEvent`, `isAdmin`, `getConfig` and `includeFile` had no trailing
   underscore in the pre-combined code (callable by anyone through
   `google.script.run`, even though none were meant to be public). The
-  2026-12-11 port replaces all four with the kernel's own
-  `log_`/`isEmailAdmin_`/`getConfigMap_`/`includeFile_`, none reachable
-  under the old bare names at all. See `docs/tickets.md`.
+  2026-12-11 port replaces all four with the kernel's own `log_`
+  (`Log.gs`), `isEmailAdmin_` (`Auth.gs`), `getConfigMap_` (`Config.gs`)
+  and `includeFile_` (`Web.gs`), none reachable under the old bare names
+  at all. See `docs/tickets.md`.
 - **Pulse and Certify setup functions were public - fixed by
   construction.** Both modules' own setup functions
   (`setupPulse`/`setupPulseNewSheet`, `setupSetRegistrySheetId`) were
   callable from a public page before the combined build. In the
   combined project, every module's setup only runs through the
-  kernel's single, `requireOwner_()`-gated `setupEverything()` - there
-  is no longer a separate per-module public entry point to close.
+  kernel's single, `requireOwner_()`-gated `setupEverything()`
+  (`Setup.gs`) - there is no longer a separate per-module public entry
+  point to close.
   (Certify's standalone shell, where `setupSetRegistrySheetId` lived,
   is retired entirely rather than fixed - see `docs/certify.md`.)
 - **Certify's and Pulse's own `EventName` do not fall back to the
