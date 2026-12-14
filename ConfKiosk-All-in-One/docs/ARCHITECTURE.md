@@ -115,6 +115,33 @@ own docs already named; this project settles it:
 (`Asia/Kolkata`) and Certify (`Etc/UTC`) recorded in the repo root's
 `docs/OVERVIEW.md`.
 
+## Resetting for a clean test (resetConfKiosk_, 2026-12-14)
+
+`Setup.gs` also has `resetConfKiosk_()`, a developer-only helper for
+testing: it deletes every tab in the live Sheet (Config, Admins, Log,
+ReadMe, and every module's own tabs, with all their data), trashes any
+Drive files or folders a module created on an admin's behalf (the
+Tickets payment-QR uploads folder, Certify's `certificate_templates`
+folder), and then calls `setupEverything()` again so the result is a
+blank first-time install.
+
+The point of doing it this way rather than deleting the Spreadsheet (or
+the whole Apps Script project) and starting again by hand: the Sheet's
+file ID, URL and sharing settings never change, so there is nothing to
+re-point, no redeploy, and no re-sharing with testers. Only the tabs
+and their data are wiped. A Spreadsheet can never be left with zero
+sheets, so the function holds a throwaway placeholder tab open while
+every real tab is deleted, then drops the placeholder once
+`setupEverything()` has rebuilt everything.
+
+Deliberately out of scope: the check-in PIN, since that lives in a
+Script Property (`Auth.gs`'s `setCheckinPin_`), not Sheet data - reset
+that separately if you want a truly blank slate. Owner-only
+(`requireOwner_`, the same gate `setupEverything` itself uses), not
+reachable from any web page, and irreversible beyond the Sheet's own
+version history. Run it by hand from the Apps Script editor's function
+dropdown.
+
 ## What is not built yet
 
 - **Talks** is the only module not yet ported in (deprioritised for

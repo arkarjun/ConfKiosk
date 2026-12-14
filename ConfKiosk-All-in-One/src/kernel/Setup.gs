@@ -8,6 +8,12 @@
  * "<module>Setup_" taking the Spreadsheet, e.g. ticketsSetup_(ss). The
  * kernel calls it only if it exists, so this file needs no change as
  * modules are ported in one at a time - see docs/ARCHITECTURE.md.
+ *
+ * Also in this file: resetConfKiosk_(), a developer-only helper that
+ * wipes every tab and module-created Drive file, then calls
+ * setupEverything() again, for a clean test start without deleting or
+ * duplicating the Sheet itself. Not for organiser use - see its own
+ * comment below.
  */
 
 var PROP_SHEET_ID = 'CONFKIOSK_SHEET_ID';
@@ -101,4 +107,72 @@ function setupEverything() {
   log_(ss, 'kernel', Session.getEffectiveUser().getEmail(), created ? 'setup (new sheet)' : 'setup (re-run)', url);
   Logger.log('ConfKiosk Sheet: ' + url);
   return url;
+}
+
+/**
+ * resetConfKiosk_() - a developer-only helper to aid testing. NOT for
+ * organiser use, and not reachable from any web page.
+ *
+ * Deletes every tab in the existing Sheet (Config, Admins, Log, ReadMe
+ * and every module's own tabs, with all their data) and any Drive
+ * files or folders this project created on an admin's behalf (the
+ * Tickets payment-QR uploads folder, Certify's certificate_templates
+ * folder), then re-runs setupEverything() so what is left is exactly
+ * what a brand-new install looks like.
+ *
+ * The advantage over deleting the Sheet (or the whole Apps Script
+ * project) and starting over by hand: the Spreadsheet's file ID, URL
+ * and sharing settings never change, so nothing needs re-pointing - no
+ * script property to update, no redeploy, no re-sharing with testers.
+ * Only the tabs and their data are wiped.
+ *
+ * Leaves the check-in PIN alone, since that is a separate Script
+ * Property (see Auth.gs's setCheckinPin_), not Sheet data - set it
+ * again by hand if you want that reset too.
+ *
+ * Owner-only (requireOwner_, the same gate setupEverything uses), and
+ * irreversible beyond the Sheet's own version history (File > Version
+ * history, in the Sheet itself). Run it by hand from the Apps Script
+ * editor's function dropdown; never call it from any module's code.
+ */
+function resetConfKiosk_() {
+  requireOwner_();
+  var ss = getKernelSs_();
+
+  // Best-effort Drive clean-up, done before the Config tab (and
+  // whatever remembers these folder IDs) is deleted below. A Drive
+  // hiccup here should never block the rest of the reset.
+  try {
+    var configMap = getConfigMap_(ss);
+    var uploadsFolderId = configMap['tickets.DriveUploadsFolderId'];
+    if (uploadsFolderId) DriveApp.getFolderById(uploadsFolderId).setTrashed(true);
+  } catch (err) {
+    // Folder already gone, or not reachable from this account - fine.
+  }
+  try {
+    var parents = DriveApp.getFileById(ss.getId()).getParents();
+    var parentFolder = parents.hasNext() ? parents.next() : DriveApp.getRootFolder();
+    var templateFolders = parentFolder.getFoldersByName('certificate_templates');
+    while (templateFolders.hasNext()) templateFolders.next().setTrashed(true);
+  } catch (err) {
+    // Same - best-effort only.
+  }
+
+  // A Spreadsheet can never have zero sheets, so hold a throwaway
+  // placeholder tab open while every real tab is deleted, then let
+  // setupEverything() rebuild everything from scratch.
+  var placeholder = ss.insertSheet('__reset_placeholder__');
+  ss.getSheets().forEach(function (sheet) {
+    if (sheet.getSheetId() !== placeholder.getSheetId()) ss.deleteSheet(sheet);
+  });
+
+  setupEverything();
+
+  // setupEverything() only ever removes a stray, empty "Sheet1"; our
+  // placeholder has a different name, so drop it explicitly.
+  var stray = ss.getSheetByName('__reset_placeholder__');
+  if (stray) ss.deleteSheet(stray);
+
+  log_(ss, 'kernel', Session.getEffectiveUser().getEmail(), 'reset',
+    'resetConfKiosk_ ran - every tab and module-created Drive file rebuilt from scratch');
 }
