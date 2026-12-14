@@ -34,6 +34,10 @@ generated from it.
 Nothing above is tested on real Apps Script yet - see `CONTEXT.md`'s
 Known issues for the detail.
 
+## Credits
+
+Built with the help of Claude (Anthropic).
+
 ## License
 
 MIT - see [LICENSE](./LICENSE).
