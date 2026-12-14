@@ -6,7 +6,7 @@ registrants where standing up Salesforce- or Eventbrite-grade
 infrastructure isn't worth it, but a spreadsheet alone isn't enough
 either.
 
-Read [`CONTEXT.md`](./CONTEXT.md) first - it explains how the project
+Read [`docs/OVERVIEW.md`](./docs/OVERVIEW.md) first - it explains how the project
 fits together, including the move (2026-12-11) from four independent
 standalone scripts to one combined project with standalone builds
 generated from it.
@@ -31,7 +31,7 @@ generated from it.
 | **Certify** | Generate certificates, several types per event, each with its own design, email and recipients | Ported into the combined project |
 | **Pulse** | Collect post-event/session feedback from attendees | Ported into the combined project |
 
-Nothing above is tested on real Apps Script yet - see `CONTEXT.md`'s
+Nothing above is tested on real Apps Script yet - see `docs/OVERVIEW.md`'s
 Known issues for the detail.
 
 ## Credits

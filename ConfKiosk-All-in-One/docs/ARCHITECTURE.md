@@ -38,7 +38,7 @@ events. The combined project does not need that: there is exactly one
 Spreadsheet for the whole event, resolved once by `getKernelSs_()`, the
 same way Pulse's `getPulseSs_()` already worked. Certify's bound and
 standalone shells retire in favour of this when Certify is ported (see
-`CONTEXT.md`); its "many events on one script" standalone use case is
+the repo root's `docs/OVERVIEW.md`); its "many events on one script" standalone use case is
 out of scope for this project.
 
 ## Tab and Config-key prefixing
@@ -100,17 +100,20 @@ own docs already named; this project settles it:
   checking Drive ownership of a Sheet (which may not exist on first
   run) - see the comment in `Auth.gs` for why `getEffectiveUser()` alone
   cannot be used for this check. This fixes the "setup functions are
-  public" issue recorded against both Pulse and Certify in `CONTEXT.md`.
+  public" issue recorded against both Pulse and Certify in the repo
+  root's `docs/OVERVIEW.md`.
 
 ## Time zone
 
 `Asia/Kolkata`, by default, settling the drift between Tickets
-(`Asia/Kolkata`) and Certify (`Etc/UTC`) recorded in `CONTEXT.md`.
+(`Asia/Kolkata`) and Certify (`Etc/UTC`) recorded in the repo root's
+`docs/OVERVIEW.md`.
 
 ## What is not built yet
 
 - **Talks** is the only module not yet ported in (deprioritised for
-  this build pass - see `CONTEXT.md`). Certify, Pulse and Tickets are
+  this build pass - see the repo root's `docs/OVERVIEW.md`). Certify,
+  Pulse and Tickets are
   all ported; see `docs/certify.md`, `docs/pulse.md`, `docs/tickets.md`
   for what changed in each.
 - Nothing in this project has run on real Apps Script yet. Every
@@ -145,7 +148,7 @@ large enough to need a deliberate answer rather than an accident:
   as-is when Certify is ported, rather than renamed to a bare `Issued`
   purely for consistency - that would be churn for no reduction in
   confusion, since it is already documented under that name in
-  `CONTEXT.md` and Certify's own docs.
+  the repo root's `docs/OVERVIEW.md` and Certify's own docs.
 - **Colour**: `TabColor.gs` gives each module one consistent tab colour
   (`MODULE_TAB_COLORS_`), applied once by that module's own `*Setup_`
   via `applyModuleTabColors_(ss, '<module>', [...tab names...])`.

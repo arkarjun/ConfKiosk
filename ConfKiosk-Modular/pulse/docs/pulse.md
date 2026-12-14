@@ -88,4 +88,5 @@ kernel.
 ## Still unverified
 
 Pulse v1 was already flagged as untested on real Apps Script before
-this port (per `CONTEXT.md`); that caveat carries over unchanged.
+this port (per the repo root's `docs/OVERVIEW.md`); that caveat
+carries over unchanged.

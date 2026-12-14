@@ -101,7 +101,8 @@ onto the kernel.
 
 Tickets' underlying registration/coupon/check-in logic has been live
 and fixed (the `requireAdmin_()`/`getActiveUser()` auth bypass, see
-`CONTEXT.md`), but the check-in PIN model, the `ss`-threading
+the repo root's `docs/OVERVIEW.md`), but the check-in PIN model, the
+`ss`-threading
 refactor, and the kernel integration as a whole are new in this port
 and, like every other module in this build, untested on real Apps
 Script so far.

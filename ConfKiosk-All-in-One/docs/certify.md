@@ -50,7 +50,7 @@ kernel.
 ## Not ported (deliberately out of scope for this pass)
 
 - `src/bound/`, `src/standalone/` shells and their own SETUP_BOUND.md /
-  SETUP_STANDALONE.md guides - retired, per `CONTEXT.md`.
+  SETUP_STANDALONE.md guides - retired, per the repo root's `docs/OVERVIEW.md`.
 - The planned "each certificate type picks its own recipient source"
   feature (reading Tickets' Registrations or a Talks speaker list) -
   Arjun asked to reverify this decision before it's built; Certify

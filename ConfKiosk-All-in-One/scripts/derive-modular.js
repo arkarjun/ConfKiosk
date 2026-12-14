@@ -247,7 +247,7 @@ function deriveOne(moduleName) {
     '',
     '`npm test` runs this module\'s own Node test suite plus the kernel\'s -',
     'useful before deploying a change, though nothing here has been run on',
-    'real Apps Script yet (see the repo\'s own `CONTEXT.md`).',
+    'real Apps Script yet (see the repo\'s own `docs/OVERVIEW.md`).',
     ''
   ]);
   const readme = readmeLines.join('\n');

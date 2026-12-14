@@ -160,7 +160,7 @@ function ticketsGenerateSharedCoupon(code, discountPercent, maxUses) {
 
 /**
  * Called by the CFP app's decision handler to mint a single speaker comp
- * code (see CONTEXT.md, Talks -> Tickets). Talks is not built in this
+ * code (see docs/OVERVIEW.md, Talks -> Tickets). Talks is not built in this
  * pass; when it is, it should call this exact name.
  */
 function ticketsCreateSpeakerCoupon_(ss, email) {

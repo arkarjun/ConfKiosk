@@ -3,7 +3,7 @@
 The combined ConfKiosk project: one Apps Script project, one Google
 Sheet, every module (Tickets, Certify, Pulse, and later Talks) sharing
 a kernel instead of each being its own standalone script. Read
-[`../CONTEXT.md`](../CONTEXT.md) first for how the modules fit
+[`../docs/OVERVIEW.md`](../docs/OVERVIEW.md) first for how the modules fit
 together, then [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how
 this specific project is put together.
 

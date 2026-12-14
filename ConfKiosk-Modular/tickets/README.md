@@ -61,4 +61,4 @@ switching to `ConfKiosk-All-in-One` instead.
 
 `npm test` runs this module's own Node test suite plus the kernel's -
 useful before deploying a change, though nothing here has been run on
-real Apps Script yet (see the repo's own `CONTEXT.md`).
+real Apps Script yet (see the repo's own `docs/OVERVIEW.md`).
