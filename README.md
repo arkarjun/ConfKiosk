@@ -34,6 +34,13 @@ generated from it.
 Nothing above is tested on real Apps Script yet - see `docs/OVERVIEW.md`'s
 Known issues for the detail.
 
+## Want an AI agent to set this up?
+
+Point it at [`docs/AGENT_SETUP.md`](./docs/AGENT_SETUP.md) and give it a
+shell (for `npm` and `clasp`) and a browser for the few steps that need
+clicking. It is a runbook written for an agent to follow directly, not
+prose for a person to interpret.
+
 ## Credits
 
 Built with the help of Claude (Anthropic).

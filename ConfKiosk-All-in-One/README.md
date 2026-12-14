@@ -33,6 +33,10 @@ before anything here can be called working, not just built.
 
 ## Deploy this
 
+Prefer to have an AI agent do this for you? Point it at
+[`../docs/AGENT_SETUP.md`](../docs/AGENT_SETUP.md) instead of the steps
+below - that file is written for an agent to follow directly.
+
 1. In Google Drive: New > More > Google Apps Script, to create a
    standalone project (or copy each file below into a new project with
    matching names - `.gs` files as Script files, `.html` files as HTML

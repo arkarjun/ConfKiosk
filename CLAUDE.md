@@ -13,6 +13,7 @@ ConfKiosk is a suite of Google Apps Script tools for running a conference: Ticke
 - `talks/`, `tickets/`, `certify/`, `pulse/` (top-level) - the older, pre-consolidation standalone projects. Superseded by `ConfKiosk-All-in-One/src/`. Scheduled for retirement (a separate, explicit deletion step) once the combined project is confirmed stable.
 - `registration-app/`, `Claude outputs/`, `Conf-Register System Design.pdf` (outside the repo, sibling folders) - also superseded, also scheduled for retirement.
 - `docs/OVERVIEW.md` - read this first; it explains how the modules fit together.
+- `docs/AGENT_SETUP.md` - a deployment runbook written for an AI agent (not necessarily Claude) to follow directly, rather than a person working through the steps by hand.
 
 ## Standing rules (from Arjun, apply in every session)
 

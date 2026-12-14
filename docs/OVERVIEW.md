@@ -6,7 +6,10 @@ project, the modules within it, and the standalone builds derived from
 it. The combined project also has its own docs - read
 `ConfKiosk-All-in-One/README.md` and `ConfKiosk-All-in-One/docs/
 ARCHITECTURE.md` too, this file is the higher-level glue, not a
-replacement.
+replacement. For getting ConfKiosk deployed and configured by an AI
+agent rather than by hand, see `docs/AGENT_SETUP.md` instead - a
+runbook written for an agent to follow, not an explanation like this
+file.
 
 If something here goes stale (a module's status changes, an interface
 changes), update this file as part of that change, so the next session
