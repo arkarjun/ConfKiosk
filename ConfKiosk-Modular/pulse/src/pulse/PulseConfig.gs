@@ -8,22 +8,24 @@
  * Web.gs, Questions.gs) is unchanged from the standalone project.
  *
  * EventName, EmailFromName and ReplyToEmail are the one exception:
- * pulse.EventName/pulse.EmailFromName/pulse.ReplyToEmail still exist
- * below (PULSE_CONFIG_KEYS_) so a never-set-up Sheet still gets those
- * rows seeded, but pulseGetConfig_ no longer reads them back - it
- * reads the kernel's shared, unprefixed EventName/OrganiserName/
- * ReplyToEmail instead (see ../kernel/Config.gs's KERNEL_CONFIG_KEYS_),
- * the same three rows Certify's and Tickets' own admin pages now write
- * to directly. This replaces an earlier choice (each module keeping
- * its own copy, so one organiser's wording couldn't affect another's) -
- * see docs/ARCHITECTURE.md "Tab and Config-key prefixing". Pulse's own
+ * pulseGetConfig_ reads these three from the kernel's shared,
+ * unprefixed EventName/OrganiserName/ReplyToEmail rows instead (see
+ * ../kernel/Config.gs's KERNEL_CONFIG_KEYS_), the same three rows
+ * Certify's and Tickets' own admin pages now write to directly, and
+ * PULSE_CONFIG_KEYS_ below no longer seeds a pulse.EventName/
+ * pulse.EmailFromName/pulse.ReplyToEmail copy of its own at all. This
+ * replaces an earlier choice (each module keeping its own copy, so one
+ * organiser's wording couldn't affect another's) - see
+ * docs/ARCHITECTURE.md "Tab and Config-key prefixing". Pulse's own
  * admin page has no field for any of the three today, so this only
- * changes what they fall back to; nothing on screen changes.
+ * changes what they fall back to; nothing on screen changes. A Sheet
+ * set up before this version still has the old pulse.* rows; the
+ * kernel's cleanupLegacySharedConfigKeys_ removes them the next time
+ * setupEverything() runs.
  */
 
 /** Every Config key Pulse understands, with its starting value and a plain-language note. */
 var PULSE_CONFIG_KEYS_ = [
-  ['EventName', 'My Event 2026', 'Event name. Shown on the form; use {{EventName}} in email text.'],
   ['FormTitle', 'Tell us how it went', 'Heading at the top of the feedback form.'],
   ['FormIntro', 'It takes about 3 minutes. Your answers are anonymous: we do not record your name or email.', 'Text under the heading.'],
   ['FormOpen', true, 'TRUE to accept responses, FALSE to show a "closed" message. Also switchable from the admin page.'],
@@ -39,8 +41,6 @@ var PULSE_CONFIG_KEYS_ = [
   ['FilterValue', 'TRUE', 'The value FilterColumn must have. Not case-sensitive.'],
   ['EmailSubject', 'Your feedback on {{EventName}}', 'Subject of the feedback email. Tokens: {{Name}}, {{EventName}}, {{FormLink}}.'],
   ['EmailBody', 'Hi {{Name}},\n\nThank you for coming to {{EventName}}. We would love to hear what worked and what didn\'t. The form takes about 3 minutes and is anonymous:\n\n{{FormLink}}\n\nThank you!', 'Body of the feedback email (plain text). Same tokens as the subject.'],
-  ['EmailFromName', '', 'Sender name shown in the inbox. Blank = your Google account name.'],
-  ['ReplyToEmail', '', 'Optional reply-to address.'],
   ['FormUrl', '', 'The public form web app URL (the "Anyone" deployment). Used as {{FormLink}}. Required before sending emails.'],
   ['SendBatchSize', 50, 'Most emails sent per click of "Send to remaining", to stay inside Gmail\'s daily limit.']
 ];
@@ -61,7 +61,7 @@ function pulseConfigFromRaw_(raw) {
 function pulseGetConfig_(ss) {
   var raw = getConfigMap_(ss);
   var config = pulseConfigFromRaw_(moduleConfig_(raw, 'pulse.'));
-  config.EventName = raw.EventName || config.EventName;
+  config.EventName = raw.EventName || '';
   config.EmailFromName = raw.OrganiserName || '';
   config.ReplyToEmail = raw.ReplyToEmail || '';
   return config;

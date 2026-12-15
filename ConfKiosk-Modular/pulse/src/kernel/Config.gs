@@ -129,6 +129,50 @@ function migrateSharedConfigKeys_(ss) {
   if (Object.keys(patch).length) setConfigValues_(ss, patch);
 }
 
+/** Deletes whole rows for the given Config keys (exact match on the Key
+ *  column), if present. A key not found is silently skipped - safe to
+ *  call with keys that were never written. Deletes from the bottom up
+ *  so earlier row numbers stay valid as later ones are removed. */
+function deleteConfigKeys_(ss, keys) {
+  var sheet = getSheetOrThrow_(ss, SHEET_CONFIG);
+  var values = sheet.getDataRange().getValues();
+  var wanted = {};
+  keys.forEach(function (k) { wanted[k] = true; });
+  for (var i = values.length - 1; i >= 1; i--) {
+    var key = values[i][0];
+    if (key && wanted[key.toString().trim()]) sheet.deleteRow(i + 1);
+  }
+}
+
+/**
+ * One-time cleanup, paired with migrateSharedConfigKeys_ above and
+ * always called straight after it, never before: once a legacy
+ * per-module value has had its chance to be copied into the kernel's
+ * shared EventName/OrganiserName/ReplyToEmail row, the row it came
+ * from is genuinely dead - nothing in this project reads a
+ * module-prefixed copy of these three any more (see
+ * TicketsConfig.gs/PulseConfig.gs's own overlay onto the kernel row,
+ * and CertTypes.gs's SETTINGS_KERNEL_KEYS_, which has never written
+ * its own copy at all). Tickets and Pulse also no longer seed these
+ * three keys on a fresh install (see TICKETS_CONFIG_KEYS_/
+ * PULSE_CONFIG_KEYS_), so this only ever has anything to do on a Sheet
+ * set up before this version. Deletes tickets.EventName/SenderName/
+ * ReplyTo, certify.EventName/EmailFromName/ReplyToEmail and
+ * pulse.EventName/EmailFromName/ReplyToEmail if present - Certify
+ * stopped writing its own copies before this cleanup was added, but an
+ * older Sheet set up before that change can still have them, so they
+ * are covered here too. Touches only these nine specific keys, nothing
+ * else in Config. Safe to run on every setupEverything() call: once
+ * these rows are gone, every later run is a no-op here.
+ */
+function cleanupLegacySharedConfigKeys_(ss) {
+  deleteConfigKeys_(ss, [
+    'tickets.EventName', 'tickets.SenderName', 'tickets.ReplyTo',
+    'certify.EventName', 'certify.EmailFromName', 'certify.ReplyToEmail',
+    'pulse.EventName', 'pulse.EmailFromName', 'pulse.ReplyToEmail'
+  ]);
+}
+
 /**
  * Pure: replaces {{Placeholder}} tokens with vars[Placeholder]. A
  * placeholder is any text between the braces except another brace, so a

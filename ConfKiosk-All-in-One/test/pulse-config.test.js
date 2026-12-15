@@ -12,7 +12,11 @@ module.exports = function run() {
   assert.strictEqual(cfg.EventName, 'SotM Kerala');
   assert.strictEqual(cfg.FormTitle, 'Tell us how it went');
   assert.strictEqual(cfg.Custom, 5);
-  assert.deepStrictEqual(pulseConfigFromRaw_({}).EventName, 'My Event 2026');
+  // EventName/EmailFromName/ReplyToEmail have no Pulse-level default any
+  // more (see PulseConfig.gs's own comment) - pulseGetConfig_ always
+  // overlays the kernel's shared row instead, so pulseConfigFromRaw_
+  // alone correctly leaves EventName unset when nothing was passed in.
+  assert.strictEqual(pulseConfigFromRaw_({}).EventName, undefined);
 
   // pulseFormOpenState_
   const now = new Date('2026-10-10T10:00:00Z');

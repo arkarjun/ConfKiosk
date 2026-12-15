@@ -13,17 +13,17 @@
  * and EventName/OrganiserName/ReplyToEmail (read here as config.
  * EventName/config.SenderName/config.ReplyTo, Tickets' own field
  * names, for every call site below unchanged) - every module reads
- * and writes these same three rows now, replacing the separate
- * tickets.EventName/tickets.SenderName/tickets.ReplyTo copies this
- * file used before (see docs/ARCHITECTURE.md "Tab and Config-key
- * prefixing"); Certify and Pulse made the same change.
+ * and writes these same three rows now, and TICKETS_CONFIG_KEYS_ below
+ * no longer seeds a tickets.EventName/tickets.SenderName/
+ * tickets.ReplyTo copy of its own at all (see docs/ARCHITECTURE.md
+ * "Tab and Config-key prefixing"); Certify and Pulse made the same
+ * change. A Sheet set up before this version still has the old
+ * per-module rows; the kernel's cleanupLegacySharedConfigKeys_ removes
+ * them the next time setupEverything() runs.
  */
 
 /** Every Config key Tickets understands, with its starting value and a plain-language note. */
 var TICKETS_CONFIG_KEYS_ = [
-  ['EventName', 'My Conference', 'Event name. Shown on the registration form, the page title, and in {{eventName}} email tokens.'],
-  ['SenderName', 'My Conference Registrations', 'The "from name" on confirmation emails.'],
-  ['ReplyTo', '', 'Where replies to confirmation emails go. Blank falls back to your Google account.'],
   ['MaxRegistrationsShown', 200, 'A soft cap shown on the admin page (not enforced).'],
   ['EmailIntro', 'Your registration for {{eventName}} is confirmed.', "The confirmation email's opening line. Plain text only. {{name}} and {{eventName}} are replaced automatically."],
   ['EmailNote', '', 'Optional extra line shown right after EmailIntro - parking info, a sponsor thank-you, whatever is useful. Leave blank to omit it entirely. Same tokens as EmailIntro.'],
@@ -42,7 +42,7 @@ function ticketsGetConfig_(ss) {
   var rawAll = getConfigMap_(ss);
   var raw = moduleConfig_(rawAll, 'tickets.');
   Object.keys(raw).forEach(function (key) { config[key] = raw[key]; });
-  config.EventName = rawAll.EventName || config.EventName;
+  config.EventName = rawAll.EventName || '';
   config.SenderName = rawAll.OrganiserName || '';
   config.ReplyTo = rawAll.ReplyToEmail || '';
   config.AdminDeploymentUrl = rawAll.AdminDeploymentUrl || '';

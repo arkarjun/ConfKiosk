@@ -110,9 +110,25 @@ same three Config rows now, so a change on one module's admin page is
 visible on every other's too. A Sheet already running the old,
 per-module values gets them copied up into the shared rows
 automatically the next time `setupEverything()` runs, checking
-Tickets, then Certify, then Pulse, for the first non-blank value; the
-old per-module rows are left in the Sheet afterwards, unused, not
-deleted.
+Tickets, then Certify, then Pulse, for the first non-blank value.
+
+**Updated 2026-12-15: the old per-module rows are now actually removed,
+not just left unused.** Until this date, `tickets.EventName`/
+`tickets.SenderName`/`tickets.ReplyTo` (and Certify's and Pulse's own
+equivalents) were left sitting in the Config tab after migration,
+unread but still visible - a source of confusion, since the Sheet
+looked like it held several different event names at once when only
+one was ever live. From this date, `TICKETS_CONFIG_KEYS_` (and Pulse's
+`PULSE_CONFIG_KEYS_`) no longer seed these three keys at all, so a
+fresh install never writes them, and the kernel's new
+`cleanupLegacySharedConfigKeys_` (`../kernel/Config.gs`), called from
+`setupEverything()` straight after `migrateSharedConfigKeys_`, deletes
+the old rows outright on a Sheet that already has them - always after
+migration has had its chance to copy a value in, never before. Certify
+never seeded its own copies in the first place (its `CertTypes.gs`
+reads the kernel's rows directly), but an older Sheet set up before
+that design can still have them, so Certify's three keys are covered
+by the same cleanup too.
 
 ## Multi-day check-in redesign (2026-12-14)
 

@@ -63,8 +63,10 @@ project.
   admin page as of 2026-12-14 - before that date each module kept its
   own prefixed copy of all three, which meant changing one never
   changed the others; see `docs/tickets.md`'s "Config key
-  consolidation" note for why that changed and how an already-running
-  Sheet's old values migrate across automatically.
+  consolidation" note for why that changed, how an already-running
+  Sheet's old values migrate across automatically, and (as of
+  2026-12-15) how the old per-module rows are then actually removed
+  rather than left unused.
 - Every function a module owns is prefixed too (`ticketsSubmit_`, not
   `submitRegistration`), so the collisions already on record
   (`escapeHtml_` in Tickets and Pulse; `getSheetOrThrow_` and
