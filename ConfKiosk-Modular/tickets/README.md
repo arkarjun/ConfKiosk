@@ -41,11 +41,12 @@ See [`docs/tickets.md`](docs/tickets.md) for what changed from this module's ori
      needs **Sheet edit access** (Share the Sheet with them), since the
      code now runs as them, not as you. Paste this deployment's URL into
      the Config tab's `AdminDeploymentUrl` row.
-5. Set a check-in PIN by running `setCheckinPin_("your-pin")` from the
-   Apps Script editor (owner only). Check-in staff enter this PIN
-   instead of signing in to Google - the check-in page is
-   `<url>/exec?module=tickets&page=checkin`, on the **public**
-   deployment, not the admin one.
+5. If you plan to use check-in: add each desk volunteer from the
+   admin page's "Check-in staff" section (an email + an
+   auto-generated PIN). They log in with that email and PIN on the
+   check-in page instead of signing in to Google - the check-in page
+   is `<url>/exec?module=tickets&page=checkin`, on the
+   **public** deployment, not the admin one.
 
 Running `setupEverything` again later is safe - it checks for an existing
 Sheet ID first and never overwrites organiser data.

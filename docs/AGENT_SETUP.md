@@ -95,11 +95,11 @@ check-in) and an **Admin** one (every admin page).
 8. **Paste the Admin deployment's URL** into the Sheet's `Config` tab, in
    the `AdminDeploymentUrl` row.
 
-9. **Set a check-in PIN**, if check-in is wanted: run
-   `setCheckinPin_("choose-a-pin")` (in `Auth.gs`) from the Apps Script
-   editor (owner only - it is not reachable from any deployment). Give
-   the chosen PIN to check-in desk staff directly; do not write it into
-   any file you commit or any page you publish.
+9. **Add check-in staff**, if check-in is wanted: from the Tickets
+   admin page's "Check-in staff" section, add each desk volunteer by
+   email - a 4-character PIN is generated automatically and shown once.
+   Give that email and PIN to the volunteer directly; do not write
+   either into any file you commit or any page you publish.
 
 10. **Fill in the Config tab** for the actual event: event name, sender
     name, reply-to email, and (if the event runs over more than one day)

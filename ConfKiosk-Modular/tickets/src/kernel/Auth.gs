@@ -103,51 +103,22 @@ function requireOwner_() {
   return active;
 }
 
-/**
- * Check-in-only authorisation: a Script Properties PIN instead of a
- * Google sign-in, so check-in desk volunteers do not need a Google
- * account at all. Deliberately NOT a Config-tab value: the Config tab
- * is visible to anyone with edit access to the Sheet, which is a wider
- * group than "people who should know the check-in PIN". Set with
- * setCheckinPin_ (owner-only, run from the editor) or from the kernel's
- * admin panel once built.
- *
- * Trade-off, recorded here deliberately (see docs/ARCHITECTURE.md): the
- * audit Log records "PIN used", not which specific volunteer checked
- * someone in. Admin pages never accept this PIN as a substitute for
- * requireAdmin_() - only the check-in action does.
- */
-var PROP_CHECKIN_PIN = 'KERNEL_CHECKIN_PIN';
-
-function requireCheckinPin_(suppliedPin) {
-  var real = PropertiesService.getScriptProperties().getProperty(PROP_CHECKIN_PIN);
-  if (!real) {
-    throw new Error('Check-in has not been set up yet: no PIN is configured. Ask an organiser to set one from the admin page.');
-  }
-  if (String(suppliedPin || '').trim() !== real) {
-    throw new Error('Incorrect check-in PIN.');
-  }
-  return true;
-}
-
-/** Owner-only: set or change the check-in PIN. Callable from the editor
- *  (first setup) or from an authenticated admin action - NOT exposed to
- *  the public check-in page itself. */
-function setCheckinPin_(pin) {
-  requireOwner_();
-  pin = String(pin || '').trim();
-  if (!pin) throw new Error('Give a non-empty PIN.');
-  PropertiesService.getScriptProperties().setProperty(PROP_CHECKIN_PIN, pin);
-  return true;
-}
+// Check-in authorisation used to live here as a single, shared Script
+// Properties PIN (requireCheckinPin_/setCheckinPin_). From 2026-12-15
+// it is a per-staff email+PIN pair instead, stored on Tickets' own
+// CheckinStaff tab and validated by ticketsRequireCheckinStaff_ (see
+// tickets/CheckinStaff.gs) - the whole point being individual
+// attribution in the Log/CheckedInBy columns, which a single shared
+// PIN could never give. Kept out of the kernel on purpose: check-in is
+// a Tickets-only concept today, so the staff list lives where it is
+// used, the same way CheckIn.gs itself does; promote it to the kernel
+// only if another module ever needs the same mechanism.
 
 if (typeof module !== 'undefined') {
   module.exports = {
     getActiveEmail_: getActiveEmail_,
     isEmailAdmin_: isEmailAdmin_,
     requireAdmin_: requireAdmin_,
-    requireOwner_: requireOwner_,
-    requireCheckinPin_: requireCheckinPin_,
-    setCheckinPin_: setCheckinPin_
+    requireOwner_: requireOwner_
   };
 }

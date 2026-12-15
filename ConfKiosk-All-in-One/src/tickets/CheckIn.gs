@@ -7,16 +7,17 @@
  *
  * Before this port, check-in was gated the same way as every other
  * admin action: Session.getActiveUser() checked against the Admins
- * tab, via requireAdmin_(). This port switches check-in specifically
- * to the kernel's check-in PIN (requireCheckinPin_, see
- * ../kernel/Auth.gs) - the project-wide admin/check-in identity
- * decision (see ../../docs/ARCHITECTURE.md "Admin identity" and the
- * project decision doc), so gate volunteers do not need a Google
- * account at all, at the cost of per-volunteer audit granularity: the
- * actor recorded below is always "checkin-pin" or "<typed name>
- * (checkin-pin)" rather than a verified email. Every other admin
- * action in this module (releasing a registration, generating
- * coupons) is unaffected and still uses requireAdmin_().
+ * tab, via requireAdmin_(). This port switched check-in specifically
+ * to a shared, kernel-level check-in PIN; from 2026-12-15 it uses a
+ * per-staff email+PIN pair instead (see CheckinStaff.gs's
+ * ticketsRequireCheckinStaff_), so gate volunteers still need no
+ * Google account, but the actor recorded below is now their own
+ * verified email - the project-wide admin/check-in identity decision
+ * (see ../../docs/ARCHITECTURE.md "Admin identity" and the project
+ * decision doc) without the per-volunteer audit gap the old shared
+ * PIN had. Every other admin action in this module (releasing a
+ * registration, generating coupons) is unaffected and still uses
+ * requireAdmin_().
  *
  * Multi-day check-in (one event, several dates, each checked in
  * separately): see TicketsConfig.gs's ticketsGetEventDates_. Every
@@ -45,17 +46,6 @@ function ticketsGenerateCheckInCode_(ss) {
   } while (existing[code]);
 
   return code;
-}
-
-/**
- * Builds the actor string recorded in CheckedInBy/the Log tab: the
- * fixed "checkin-pin" string, or - if the staff member typed an
- * optional name on the check-in page - "<name> (checkin-pin)", so a
- * rough attribution trail exists without needing a Google sign-in.
- */
-function ticketsCheckInActor_(staffName) {
-  var name = String(staffName || '').trim();
-  return name ? (name + ' (checkin-pin)') : 'checkin-pin';
 }
 
 /**
@@ -96,18 +86,17 @@ function ticketsApplyCheckIn_(sheet, rowNumber, row, actor, eventDate) {
 /**
  * Check-in desk action: looks up a registration by its short check-in
  * code (typed, or decoded from a camera QR scan - both feed this same
- * function) and marks it checked in. Requires the check-in PIN, not a
- * Google sign-in (see file comment above). Rejects codes for
- * registrations that aren't Confirmed, and reports (without erroring)
- * a day already checked in, so staff at a gate get a clear message
- * either way. eventDate is only meaningful (and only validated
- * against the configured list) when the event has one; otherwise it
- * is ignored.
+ * function) and marks it checked in. Requires a valid check-in staff
+ * email+PIN pair, not a Google sign-in (see file comment above).
+ * Rejects codes for registrations that aren't Confirmed, and reports
+ * (without erroring) a day already checked in, so staff at a gate get
+ * a clear message either way. eventDate is only meaningful (and only
+ * validated against the configured list) when the event has one;
+ * otherwise it is ignored.
  */
-function ticketsCheckInByCode(code, pin, eventDate, staffName) {
-  requireCheckinPin_(pin);
+function ticketsCheckInByCode(code, email, pin, eventDate) {
   var ss = getKernelSs_();
-  var actor = ticketsCheckInActor_(staffName);
+  var actor = ticketsRequireCheckinStaff_(ss, email, pin);
   var normalized = String(code || '').trim().toUpperCase();
   if (!normalized) return { ok: false, error: 'Enter a check-in code.' };
 
@@ -147,15 +136,16 @@ function ticketsCheckInByCode(code, pin, eventDate, staffName) {
  * RegistrationId, CheckInCode, name or email contains the typed text
  * (case-insensitive) - the "search by name/ID" alternative to typing
  * the exact 6-character code or scanning its QR, for a registrant who
- * cannot find their email or whose code is hard to read. Requires the
- * check-in PIN, same as every other check-in action. Returns a short
- * list (capped at 8) for staff to glance at and tap the right person,
- * not a full admin search - ticketsAdminListRegistrations (Admin.gs)
- * is the equivalent for the admin page itself.
+ * cannot find their email or whose code is hard to read. Requires a
+ * valid check-in staff email+PIN pair, same as every other check-in
+ * action. Returns a short list (capped at 8) for staff to glance at
+ * and tap the right person, not a full admin search -
+ * ticketsAdminListRegistrations (Admin.gs) is the equivalent for the
+ * admin page itself.
  */
-function ticketsCheckInSearch(query, pin) {
-  requireCheckinPin_(pin);
+function ticketsCheckInSearch(query, email, pin) {
   var ss = getKernelSs_();
+  ticketsRequireCheckinStaff_(ss, email, pin);
   var needle = String(query || '').trim().toLowerCase();
   if (needle.length < 2) return [];
   var sheet = getSheetOrThrow_(ss, SHEET_REGISTRATIONS);
@@ -183,10 +173,9 @@ function ticketsCheckInSearch(query, pin) {
  * a typed/scanned code. Same validation, locking and per-day logic as
  * ticketsCheckInByCode, via the shared ticketsApplyCheckIn_ helper.
  */
-function ticketsCheckInById(registrationId, pin, eventDate, staffName) {
-  requireCheckinPin_(pin);
+function ticketsCheckInById(registrationId, email, pin, eventDate) {
   var ss = getKernelSs_();
-  var actor = ticketsCheckInActor_(staffName);
+  var actor = ticketsRequireCheckinStaff_(ss, email, pin);
   var validDates = ticketsGetEventDates_(ss);
   if (validDates.length && eventDate && validDates.indexOf(eventDate) === -1) {
     return { ok: false, error: 'Not a configured event day.' };

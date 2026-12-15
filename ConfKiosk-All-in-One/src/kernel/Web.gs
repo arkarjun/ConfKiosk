@@ -89,11 +89,27 @@ function landingPage_(ss) {
       (desc ? '<p class="desc">' + escapeHtml_(desc) + '</p>' : '') +
       '</a>';
   }).join('');
-  var sheetUrl = '';
-  try { sheetUrl = ss.getUrl(); } catch (err) { /* Sheet not reachable - card just omitted below */ }
-  if (sheetUrl) {
-    cards += '<a class="kernel-landing-card" target="_blank" rel="noopener" href="' + escapeHtml_(sheetUrl) + '">' +
-      '<p class="name">Sheet</p><p class="desc">Open the underlying Google Sheet directly.</p></a>';
+  // A direct, always-public "Check-in" card - desk volunteers are not
+  // Google-authenticated admins, so this is never gated behind
+  // &page=admin like the module cards above; it logs in with its own
+  // email+PIN pair instead (see tickets/CheckinStaff.gs). Only shown
+  // if Tickets is actually present on this Sheet.
+  if (present.indexOf('tickets') !== -1) {
+    cards += '<a class="kernel-landing-card" target="_top" href="' + base + '?module=tickets&page=checkin">' +
+      '<p class="name">Check-in</p><p class="desc">Scan or type a check-in code at the door.</p></a>';
+  }
+  // The Sheet-link card is admin-only: a public visitor landing on
+  // this page has no reason to expect, or be shown, a direct link to
+  // the underlying Google Sheet - flagged as a known exposure during
+  // the multi-day check-in build (2026-12-13) and fixed here
+  // (2026-12-15) rather than left as a caveat.
+  if (admin) {
+    var sheetUrl = '';
+    try { sheetUrl = ss.getUrl(); } catch (err) { /* Sheet not reachable - card just omitted below */ }
+    if (sheetUrl) {
+      cards += '<a class="kernel-landing-card" target="_blank" rel="noopener" href="' + escapeHtml_(sheetUrl) + '">' +
+        '<p class="name">Sheet</p><p class="desc">Open the underlying Google Sheet directly.</p></a>';
+    }
   }
   var who = email ? 'Signed in as ' + escapeHtml_(email) + (admin ? ' (admin)' : '') : 'Not signed in';
   var body = '<main style="padding-top:36px;">' +

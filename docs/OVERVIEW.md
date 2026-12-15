@@ -145,12 +145,17 @@ full detail):
   account"**, so any Google account resolves correctly - trade-off:
   each admin needs Sheet edit access themself, not just an `Admins`-tab
   row, since the code now runs as them.
-- **Check-in only**: a Script-Properties PIN
+- **Check-in only**: as of 2026-12-11, a Script-Properties PIN
   (`requireCheckinPin_`/`setCheckinPin_` in the kernel's `Auth.gs`),
   checked server-side, so check-in desk staff need no Google sign-in at
-  all and can use the Public deployment. Trade-off: the Log records
-  the fixed actor `"checkin-pin"`, not which volunteer checked someone
-  in.
+  all and can use the Public deployment, at the cost of the Log
+  recording the fixed actor `"checkin-pin"` rather than which volunteer
+  checked someone in. **Superseded 2026-12-15**: replaced by a
+  per-staff email+PIN pair (Tickets' own
+  `CheckinStaff.gs`/`ticketsRequireCheckinStaff_`, Sheet data rather
+  than a Script Property), closing that trade-off - see
+  `ConfKiosk-All-in-One/docs/tickets.md` "Check-in staff: per-volunteer
+  email+PIN".
 - Time zone: `Asia/Kolkata` (the kernel's `appsscript.json`), settling
   the drift between Tickets (`Asia/Kolkata`) and Certify (`Etc/UTC`)
   that existed before combining them.
@@ -216,8 +221,10 @@ without Tickets present.
   got in; `getAdminSummary` had no check at all) was fixed in commit
   `8243f92` (pushed to `tickets/` before this rewrite) and carried
   forward into the combined project's port, now using the kernel's
-  shared `requireAdmin_(ss)` and `requireCheckinPin_(pin)` rather than
-  Tickets' own former copies.
+  shared `requireAdmin_(ss)` and (at the time) `requireCheckinPin_(pin)`
+  rather than Tickets' own former copies - check-in's own gate has
+  since moved again, to Tickets' `ticketsRequireCheckinStaff_` (see
+  "Admin and check-in identity" above).
 - **Tickets' other previously-public functions - closed in the port.**
   `logEvent`, `isAdmin`, `getConfig` and `includeFile` had no trailing
   underscore in the pre-combined code (callable by anyone through

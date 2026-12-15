@@ -25,9 +25,12 @@ with no change to kernel files:
 | Documentation | `<module>ReadmeRows_()` | `ReadMe.gs`'s `writeReadMe_(ss)` | Return `[Tab, Column, Note]` rows explaining the module's own tabs |
 
 Everything else - `SheetStore.gs`, `Config.gs`'s generic reader/writer,
-`Auth.gs`'s `requireAdmin_`/`requireOwner_`/`requireCheckinPin_`,
+`Auth.gs`'s `requireAdmin_`/`requireOwner_`,
 `Log.gs`'s `log_` - a module calls directly; none of it needs touching
-as modules are added.
+as modules are added. (Check-in authorisation used to live in `Auth.gs`
+too, as a shared `requireCheckinPin_`; since 2026-12-15 it is Tickets'
+own `ticketsRequireCheckinStaff_` instead - see
+`docs/tickets.md`'s "Check-in staff: per-volunteer email+PIN".)
 
 ## One Sheet, no EventContext
 
@@ -98,12 +101,15 @@ own docs already named; this project settles it:
   This is new ground - nothing in ConfKiosk has run on real Apps Script
   with this deployment setting before, so it needs verifying there
   before relying on it for a real event.
-- **Check-in only**: a Script Properties PIN (`Auth.gs`'s
-  `requireCheckinPin_`/`setCheckinPin_`), checked server-side, instead
-  of a Google sign-in. Check-in can therefore run through the **public**
-  deployment - no admin sign-in needed at the desk. Trade-off: the Log
-  records "PIN used", not which specific volunteer checked someone in.
-  Admin pages never accept this PIN as a substitute for
+- **Check-in only**: a per-staff email+PIN pair (Tickets'
+  `CheckinStaff.gs`, a Sheet tab rather than a Script Property since
+  2026-12-15 - see `docs/tickets.md`'s "Check-in staff: per-volunteer
+  email+PIN"), checked server-side, instead of a Google sign-in.
+  Check-in can therefore run through the **public** deployment - no
+  admin sign-in needed at the desk. The Log records the authenticated
+  staff member's own email, closing the earlier single-shared-PIN
+  design's "PIN used, not which volunteer" gap. Admin pages never
+  accept a check-in email+PIN pair as a substitute for
   `requireAdmin_()`.
 - **Setup functions**: gated by `requireOwner_()`, which compares
   `Session.getActiveUser()` to `Session.getEffectiveUser()` rather than
@@ -138,9 +144,12 @@ sheets, so the function holds a throwaway placeholder tab open while
 every real tab is deleted, then drops the placeholder once
 `setupEverything()` has rebuilt everything.
 
-Deliberately out of scope: the check-in PIN, since that lives in a
-Script Property (`Auth.gs`'s `setCheckinPin_`), not Sheet data - reset
-that separately if you want a truly blank slate. Owner-only
+Also wipes Tickets' `CheckinStaff` tab, so every check-in staff
+email+PIN pair is gone after a reset too - re-add staff from the admin
+page afterwards if check-in is wanted again. (Before 2026-12-15 the
+check-in PIN lived in a separate Script Property and was deliberately
+left out of scope here; it is ordinary Sheet data now, so it is wiped
+along with everything else.) Owner-only
 (`requireOwner_`, the same gate `setupEverything` itself uses), not
 reachable from any web page, and irreversible beyond the Sheet's own
 version history. Run it by hand from the Apps Script editor's function

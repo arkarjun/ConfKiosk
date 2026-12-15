@@ -58,10 +58,12 @@ below - that file is written for an agent to follow directly.
      additionally needs **Sheet edit access** (Share the Sheet with
      them), since the code now runs as them, not as you. Paste this
      deployment's URL into the Config tab's `AdminDeploymentUrl` row.
-5. If you plan to use check-in: set a check-in PIN by running
-   `setCheckinPin_("your-pin")` from the Apps Script editor (owner
-   only). Check-in staff enter this PIN instead of signing in to
-   Google - see `docs/ARCHITECTURE.md` "Admin identity" for why.
+5. If you plan to use check-in: add each desk volunteer from the
+   admin page's "Check-in staff" section (an email + an auto-generated
+   PIN - see `docs/tickets.md` "Check-in staff: per-volunteer
+   email+PIN"). They log in with that email and PIN on the check-in
+   page instead of signing in to Google - see `docs/ARCHITECTURE.md`
+   "Admin identity" for why.
 
 Running `setupEverything` again later is safe - it checks for an
 existing Sheet ID first and never overwrites organiser data.
@@ -72,7 +74,7 @@ Kernel (`src/kernel/`):
 
 - `SheetStore.gs` - low-level Sheet helpers shared by every module
 - `Config.gs` - the shared Config tab; kernel-level keys, the module-prefix convention, and the shared `fillTemplate_`/`parseBool_`
-- `Auth.gs` - admin authorisation (`requireAdmin_`, `isEmailAdmin_`), the owner-only setup guard (`requireOwner_`), check-in PIN authorisation (`requireCheckinPin_`, `setCheckinPin_`)
+- `Auth.gs` - admin authorisation (`requireAdmin_`, `isEmailAdmin_`), the owner-only setup guard (`requireOwner_`); check-in authorisation is Tickets' own (`tickets/CheckinStaff.gs`'s `ticketsRequireCheckinStaff_`), not the kernel's
 - `Log.gs` - the shared, append-only Log tab
 - `TabColor.gs` - one tab colour per module, applied by each module's own setup
 - `ReadMe.gs` - regenerates the ReadMe tab from the kernel section plus each present module's own section

@@ -130,9 +130,12 @@ function setupEverything() {
  * script property to update, no redeploy, no re-sharing with testers.
  * Only the tabs and their data are wiped.
  *
- * Leaves the check-in PIN alone, since that is a separate Script
- * Property (see Auth.gs's setCheckinPin_), not Sheet data - set it
- * again by hand if you want that reset too.
+ * Also wipes Tickets' CheckinStaff tab, so every check-in staff
+ * email+PIN pair is gone after a reset - re-add staff from the admin
+ * page afterwards if check-in is wanted again. (Before 2026-12-15 the
+ * check-in PIN lived in a separate Script Property and survived a
+ * reset; from that date it is ordinary Sheet data like everything
+ * else here, so it is wiped along with it.)
  *
  * Owner-only (requireOwner_, the same gate setupEverything uses), and
  * irreversible beyond the Sheet's own version history (File > Version

@@ -14,6 +14,7 @@
       <button type="button" class="sidebar-link" data-section="types">Ticket types</button>
       <button type="button" class="sidebar-link" data-section="coupons">Coupons</button>
       <button type="button" class="sidebar-link" data-section="registrations">Registrations</button>
+      <button type="button" class="sidebar-link" data-section="checkinstaff">Check-in staff</button>
     </nav>
     <main class="admin-main">
   <h1>Tickets - Admin</h1>
@@ -153,6 +154,23 @@
     </div>
   </section>
 
+  <section id="section-checkinstaff" class="admin-section" hidden>
+    <div class="card">
+      <h2>Check-in staff</h2>
+      <p class="hint">Each row lets one desk volunteer log in to the check-in page with their email and PIN, instead of a Google sign-in. A PIN is shown here only right after it is added or regenerated - relay it to that person directly, the same way you would the old shared check-in PIN.</p>
+      <table id="checkinStaffTable">
+        <thead><tr><th>Email</th><th>PIN</th><th>Active</th><th>Added</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Add a check-in staff member</h3>
+      <div class="field"><label>Email</label><input type="email" id="newCheckinStaffEmail"></div>
+      <button type="button" id="addCheckinStaffBtn" class="primary">Add</button>
+      <div id="checkinStaffMessage" class="hint"></div>
+    </div>
+  </section>
+
     </main>
   </div>
   <?!= kernelFooter_(); ?>
@@ -161,7 +179,7 @@
     var pendingQrDataUri = '';
 
     function showSection(name) {
-      ['settings', 'types', 'coupons', 'registrations'].forEach(function (s) {
+      ['settings', 'types', 'coupons', 'registrations', 'checkinstaff'].forEach(function (s) {
         document.getElementById('section-' + s).hidden = (s !== name);
       });
       document.querySelectorAll('.sidebar-link').forEach(function (b) {
@@ -362,6 +380,100 @@
           msg.className = 'hint error';
         })
         .ticketsAdminAddTicketType(id, name, price);
+    }
+
+    function loadCheckinStaff() {
+      google.script.run.withSuccessHandler(function (staff) {
+        var tbody = document.querySelector('#checkinStaffTable tbody');
+        tbody.innerHTML = '';
+        staff.forEach(function (s) {
+          var tr = document.createElement('tr');
+
+          var emailCell = document.createElement('td'); emailCell.textContent = s.email;
+
+          var pinCell = document.createElement('td'); pinCell.textContent = s.pin;
+
+          var activeCell = document.createElement('td'); activeCell.textContent = s.active ? 'Yes' : 'No';
+
+          var createdCell = document.createElement('td'); createdCell.textContent = s.createdAt ? new Date(s.createdAt).toLocaleDateString() : '';
+
+          var actionCell = document.createElement('td');
+
+          var regenBtn = document.createElement('button');
+          regenBtn.className = 'secondary';
+          regenBtn.textContent = 'Regenerate PIN';
+          regenBtn.style.marginRight = '6px';
+          regenBtn.disabled = !s.active;
+          regenBtn.onclick = function () {
+            regenBtn.disabled = true;
+            google.script.run
+              .withSuccessHandler(function (result) {
+                regenBtn.disabled = false;
+                if (!result.ok) { alert(result.error); return; }
+                loadCheckinStaff();
+              })
+              .withFailureHandler(function (err) { regenBtn.disabled = false; alert(err.message); })
+              .ticketsAdminRegenerateCheckinStaffPin(s.email);
+          };
+          actionCell.appendChild(regenBtn);
+
+          var toggleBtn = document.createElement('button');
+          toggleBtn.className = 'secondary';
+          toggleBtn.textContent = s.active ? 'Deactivate' : 'Reactivate';
+          toggleBtn.onclick = function () {
+            toggleBtn.disabled = true;
+            if (s.active) {
+              google.script.run
+                .withSuccessHandler(function (result) {
+                  toggleBtn.disabled = false;
+                  if (!result.ok) { alert(result.error); return; }
+                  loadCheckinStaff();
+                })
+                .withFailureHandler(function (err) { toggleBtn.disabled = false; alert(err.message); })
+                .ticketsAdminRemoveCheckinStaff(s.email);
+            } else {
+              google.script.run
+                .withSuccessHandler(function (result) {
+                  toggleBtn.disabled = false;
+                  if (!result.ok) { alert(result.error); return; }
+                  alert('New PIN for ' + s.email + ': ' + result.pin);
+                  loadCheckinStaff();
+                })
+                .withFailureHandler(function (err) { toggleBtn.disabled = false; alert(err.message); })
+                .ticketsAdminAddCheckinStaff(s.email);
+            }
+          };
+          actionCell.appendChild(toggleBtn);
+
+          tr.appendChild(emailCell); tr.appendChild(pinCell); tr.appendChild(activeCell); tr.appendChild(createdCell); tr.appendChild(actionCell);
+          tbody.appendChild(tr);
+        });
+      }).withFailureHandler(function (err) {
+        document.getElementById('checkinStaffMessage').textContent = 'Could not load check-in staff: ' + err.message;
+        document.getElementById('checkinStaffMessage').className = 'hint error';
+      }).ticketsAdminListCheckinStaff();
+    }
+
+    function addCheckinStaffMember() {
+      var email = document.getElementById('newCheckinStaffEmail').value;
+      var msg = document.getElementById('checkinStaffMessage');
+      google.script.run
+        .withSuccessHandler(function (result) {
+          if (result.ok) {
+            document.getElementById('newCheckinStaffEmail').value = '';
+            msg.textContent = 'Added. PIN for ' + result.email + ': ' + result.pin + ' - relay this to them directly.';
+            msg.className = 'hint success';
+            loadCheckinStaff();
+          } else {
+            msg.textContent = result.error;
+            msg.className = 'hint error';
+          }
+        })
+        .withFailureHandler(function (err) {
+          msg.textContent = 'Something went wrong: ' + err.message;
+          msg.className = 'hint error';
+        })
+        .ticketsAdminAddCheckinStaff(email);
     }
 
     function loadRegistrations() {
@@ -648,6 +760,7 @@
       });
 
       document.getElementById('addTypeBtn').addEventListener('click', addType);
+      document.getElementById('addCheckinStaffBtn').addEventListener('click', addCheckinStaffMember);
 
       document.getElementById('allRegSearch').addEventListener('input', applyRegistrationFilters);
       document.getElementById('resetRegFiltersBtn').addEventListener('click', resetRegistrationFilters);
@@ -655,6 +768,7 @@
       loadSettings();
       loadTypes();
       loadRegistrations();
+      loadCheckinStaff();
     };
   </script>
 </body>

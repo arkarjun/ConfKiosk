@@ -29,7 +29,10 @@ onto the kernel.
   `config.ReplyTo`, its own field names, unchanged at every call
   site) - see "Config key consolidation" below.
 - **Check-in switched from Google sign-in to the kernel's check-in
-  PIN.** Before this port, `?page=checkin` was gated exactly like
+  PIN.** (Superseded 2026-12-15 - see "Check-in staff: per-volunteer
+  email+PIN" below; this bullet is kept as the historical record of
+  what this port originally did.) Before this port, `?page=checkin`
+  was gated exactly like
   `?page=admin` - `requireAdmin_()` (the kernel's `Auth.gs`), a real
   signed-in Google account checked against the Admins tab - which only
   worked at all because of the same Workspace-domain limitation the
@@ -42,11 +45,9 @@ onto the kernel.
   recorded in the Log tab and the Registrations sheet's CheckedInBy
   column is the fixed string `"checkin-pin"` rather than an email - the
   documented trade-off (no per-volunteer audit granularity at
-  check-in). Every other admin action in Tickets (releasing a
-  registration, generating coupons) is unaffected and still uses
-  `requireAdmin_(ss)`. `CheckInPage.html` now has its own PIN field,
-  remembered in the browser's `sessionStorage` after the first
-  successful check-in so staff do not retype it every scan.
+  check-in) - closed by the 2026-12-15 redesign below. Every other
+  admin action in Tickets (releasing a registration, generating
+  coupons) is unaffected and still uses `requireAdmin_(ss)`.
 - **Several previously-public functions gained the trailing
   underscore's protection along with the `tickets` prefix.**
   `getConfig()`, `isAdmin(email)`, `logEvent(...)`, `previewCoupon`,
@@ -58,9 +59,11 @@ onto the kernel.
   public in a way nothing else in Tickets relied on being true. This
   port does not change what is and is not meant to be public (every
   one of these was already *used* as a public entry point from the
-  UI), but it does apply the kernel's uniform `requireAdmin_(ss)` /
-  `requireCheckinPin_(pin)` gating and the `tickets` prefix
-  consistently, closing the specific `getConfig()`/`isAdmin(email)`/
+  UI), but it does apply the kernel's uniform `requireAdmin_(ss)`
+  gating (check-in's own equivalent gate has since moved to
+  `ticketsRequireCheckinStaff_` - see "Check-in staff: per-volunteer
+  email+PIN" below) and the `tickets` prefix consistently, closing the
+  specific `getConfig()`/`isAdmin(email)`/
   `logEvent(...)` naming gap (these three are now the kernel's own
   `getConfigMap_`/`isEmailAdmin_`/`log_` - `Config.gs`, `Auth.gs` and
   `Log.gs` respectively - not reachable from `google.script.run` under
@@ -129,6 +132,63 @@ never seeded its own copies in the first place (its `CertTypes.gs`
 reads the kernel's rows directly), but an older Sheet set up before
 that design can still have them, so Certify's three keys are covered
 by the same cleanup too.
+
+## Check-in staff: per-volunteer email+PIN (2026-12-15)
+
+Before this date, every check-in desk volunteer shared one check-in
+PIN for the whole event (`kernel/Auth.gs`'s `requireCheckinPin_`/
+`setCheckinPin_`, a single Script Property) - simple, but with no way
+to tell which volunteer actually recorded a given check-in: the
+Registrations sheet's `CheckedInBy` column and the Log tab always read
+`"checkin-pin"`, or `"<typed name> (checkin-pin)"` if the volunteer
+bothered to type an optional name, which nothing checked was accurate.
+
+From this date, each check-in desk volunteer gets their own email +
+auto-generated 4-character PIN instead, managed from the admin page's
+new "Check-in staff" section (add, deactivate, regenerate PIN -
+`CheckinStaff.gs`'s `ticketsAdminAddCheckinStaff`/
+`ticketsAdminRemoveCheckinStaff`/`ticketsAdminRegenerateCheckinStaffPin`)
+and stored on a new `CheckinStaff` tab (`Email`, `Pin`, `Active`,
+`CreatedAt` - add/deactivate only, no hard delete, the same convention
+`TicketTypes` already uses, since a deactivated volunteer's past
+check-ins should keep a meaningful `CheckedInBy` value). The check-in
+page (`CheckInPage.html`) now asks for email + PIN on its own login
+screen before showing the scan/type/search tabs, calling the new
+`ticketsCheckinLogin(email, pin)` for a friendly pass/fail message;
+every check-in action itself
+(`ticketsCheckInByCode`/`ticketsCheckInSearch`/`ticketsCheckInById`,
+all in `CheckIn.gs`) still independently re-validates the same pair via
+`ticketsRequireCheckinStaff_` (`CheckinStaff.gs`), rather than trusting
+a client-side "already logged in" flag, exactly as the old single-PIN
+code re-checked `requireCheckinPin_` on every call rather than just at
+login. The authenticated email is now the actor written to
+`CheckedInBy`/the Log tab directly - the old shared PIN mechanism
+(`requireCheckinPin_`, `setCheckinPin_`, `PROP_CHECKIN_PIN` in
+`kernel/Auth.gs`, and the optional typed-name field) has been removed
+outright rather than left to coexist, so there is only one check-in
+auth mechanism in the codebase at a time.
+
+PINs are plain 4-character codes from the same no-ambiguous-characters
+alphabet already used for check-in codes (`TICKETS_CODE_ALPHABET_`),
+stored and shown in plain text to the admin managing the list - not a
+change in the project's overall security model, since nothing else in
+this codebase hashes or encrypts a Config/Sheet value either. Two
+volunteers ending up with the same PIN is harmless: a login always
+checks email first, PIN second, never PIN alone.
+
+`resetConfKiosk_`/`runResetConfKiosk` (`kernel/Setup.gs`) now wipes the
+`CheckinStaff` tab along with every other tab, since check-in
+credentials are ordinary Sheet data now rather than a Script Property
+that reset used to leave alone - re-add staff from the admin page after
+a reset if check-in is wanted again.
+
+The landing page (`kernel/Web.gs`'s `landingPage_`) also gained a
+direct, always-public "Check-in" card linking straight to
+`?module=tickets&page=checkin`, so desk volunteers no longer need to
+be handed a raw URL, and the Sheet-link card on that same page is now
+admin-only - previously visible to any public visitor, flagged as a
+known exposure during the multi-day check-in build (2026-12-13) and
+fixed here rather than left as a caveat.
 
 ## Multi-day check-in redesign (2026-12-14)
 

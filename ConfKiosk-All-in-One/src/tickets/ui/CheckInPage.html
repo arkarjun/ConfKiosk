@@ -10,17 +10,27 @@
 <body>
   <?!= kernelNavBar_('tickets'); ?>
   <main>
-  <div class="card">
+  <div class="card" id="loginCard">
     <h1>Check-in</h1>
-    <p class="hint">No Google sign-in needed here - just the check-in PIN an organiser gave you.</p>
+    <p class="hint">No Google sign-in needed here - just the email and PIN an organiser gave you.</p>
 
     <div class="field">
-      <label>Check-in PIN</label>
-      <input type="password" id="pinInput" autocomplete="off">
+      <label>Your email</label>
+      <input type="email" id="loginEmailInput" autocomplete="off">
     </div>
     <div class="field">
-      <label>Your name (optional - shown in the Log tab against each check-in you record)</label>
-      <input type="text" id="staffNameInput" autocomplete="off">
+      <label>Check-in PIN</label>
+      <input type="password" id="loginPinInput" autocomplete="off">
+    </div>
+    <button id="loginBtn" class="primary">Continue</button>
+    <div id="loginMessage" class="message" style="display:none; margin-top:16px;"></div>
+  </div>
+
+  <div class="card" id="checkinCard" hidden>
+    <h1>Check-in</h1>
+    <div class="sub" style="margin-bottom:16px;">
+      Signed in as <span id="signedInEmail"></span> -
+      <a href="#" id="switchUserLink">not you?</a>
     </div>
 
     <? if (eventDates && eventDates.length) { ?>
@@ -35,25 +45,25 @@
     <? } ?>
 
     <div class="mode-tabs">
-      <button type="button" class="mode-tab active" data-mode="code">Type code</button>
-      <button type="button" class="mode-tab" data-mode="qr">Scan QR</button>
+      <button type="button" class="mode-tab active" data-mode="qr">Scan QR</button>
+      <button type="button" class="mode-tab" data-mode="code">Type code</button>
       <button type="button" class="mode-tab" data-mode="search">Search name/ID</button>
     </div>
 
-    <div id="mode-code" class="mode-panel">
+    <div id="mode-qr" class="mode-panel">
+      <p class="hint">Point the camera at the attendee's QR code. It checks in automatically as soon as a code is read.</p>
+      <p id="qrUnsupported" class="message error" hidden>Camera scanning did not start on this device/browser (<span id="qrErrorDetail"></span>). Apps Script serves this page inside a restricted frame that some browsers block camera access from - this is outside our control. Use "Type code" or "Search name/ID" instead.</p>
+      <video id="qrVideo" style="width:100%; max-width:360px; border-radius:8px; display:none; background:#000;" playsinline muted></video>
+      <canvas id="qrCanvas" style="display:none;"></canvas>
+    </div>
+
+    <div id="mode-code" class="mode-panel" hidden>
       <p class="hint">Type the 6-character check-in code from the attendee's confirmation email or QR screen, then press Enter.</p>
       <div class="field">
         <label>Check-in code</label>
         <input type="text" id="codeInput" class="code-input" maxlength="6" autocomplete="off">
       </div>
       <button id="checkInBtn" class="primary">Check in</button>
-    </div>
-
-    <div id="mode-qr" class="mode-panel" hidden>
-      <p class="hint">Point the camera at the attendee's QR code. It checks in automatically as soon as a code is read.</p>
-      <p id="qrUnsupported" class="message error" hidden>Camera scanning did not start on this device/browser (<span id="qrErrorDetail"></span>). Apps Script serves this page inside a restricted frame that some browsers block camera access from - this is outside our control. Use "Type code" or "Search name/ID" instead.</p>
-      <video id="qrVideo" style="width:100%; max-width:360px; border-radius:8px; display:none; background:#000;" playsinline muted></video>
-      <canvas id="qrCanvas" style="display:none;"></canvas>
     </div>
 
     <div id="mode-search" class="mode-panel" hidden>
@@ -71,16 +81,102 @@
   <?!= kernelFooter_(); ?>
 
   <script>
+    var EMAIL_STORAGE_KEY = 'tickets_checkin_email';
     var PIN_STORAGE_KEY = 'tickets_checkin_pin';
-    var NAME_STORAGE_KEY = 'tickets_checkin_staffname';
-    var pinInput = document.getElementById('pinInput');
-    var staffNameInput = document.getElementById('staffNameInput');
-    try {
-      var savedPin = sessionStorage.getItem(PIN_STORAGE_KEY);
-      if (savedPin) pinInput.value = savedPin;
-      var savedName = sessionStorage.getItem(NAME_STORAGE_KEY);
-      if (savedName) staffNameInput.value = savedName;
-    } catch (err) { /* sessionStorage unavailable; just ask each time */ }
+
+    var loginCard = document.getElementById('loginCard');
+    var checkinCard = document.getElementById('checkinCard');
+    var loginEmailInput = document.getElementById('loginEmailInput');
+    var loginPinInput = document.getElementById('loginPinInput');
+    var loginMessage = document.getElementById('loginMessage');
+    var signedInEmailEl = document.getElementById('signedInEmail');
+
+    var sessionEmail = '';
+    var sessionPin = '';
+
+    function showLoginMessage(text, isError) {
+      loginMessage.textContent = text;
+      loginMessage.className = 'message ' + (isError ? 'error' : 'success');
+      loginMessage.style.display = 'block';
+    }
+
+    function enterCheckinScreen(email, pin) {
+      sessionEmail = email;
+      sessionPin = pin;
+      try {
+        sessionStorage.setItem(EMAIL_STORAGE_KEY, email);
+        sessionStorage.setItem(PIN_STORAGE_KEY, pin);
+      } catch (err) { /* fine without it - just asked again next time */ }
+      signedInEmailEl.textContent = email;
+      loginCard.hidden = true;
+      checkinCard.hidden = false;
+      showMode('qr');
+    }
+
+    function attemptLogin() {
+      var email = loginEmailInput.value.trim();
+      var pin = loginPinInput.value.trim();
+      if (!email || !pin) {
+        showLoginMessage('Enter your email and check-in PIN.', true);
+        return;
+      }
+      var btn = document.getElementById('loginBtn');
+      btn.disabled = true;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          btn.disabled = false;
+          if (res.ok) {
+            enterCheckinScreen(res.email, pin);
+          } else {
+            showLoginMessage(res.error, true);
+          }
+        })
+        .withFailureHandler(function (err) {
+          btn.disabled = false;
+          showLoginMessage('Something went wrong: ' + err.message, true);
+        })
+        .ticketsCheckinLogin(email, pin);
+    }
+    document.getElementById('loginBtn').addEventListener('click', attemptLogin);
+    loginPinInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); attemptLogin(); }
+    });
+
+    document.getElementById('switchUserLink').addEventListener('click', function (e) {
+      e.preventDefault();
+      sessionEmail = '';
+      sessionPin = '';
+      try {
+        sessionStorage.removeItem(EMAIL_STORAGE_KEY);
+        sessionStorage.removeItem(PIN_STORAGE_KEY);
+      } catch (err) { /* fine */ }
+      loginEmailInput.value = '';
+      loginPinInput.value = '';
+      checkinCard.hidden = true;
+      loginCard.hidden = false;
+      stopQrScanner();
+    });
+
+    // A previously-remembered email+PIN re-validates silently on load
+    // rather than being trusted outright - the pair could have been
+    // revoked since the last visit, and every check-in action
+    // re-validates it anyway, so there is no extra cost to checking
+    // here too.
+    (function tryResumeSession() {
+      var savedEmail = '', savedPin = '';
+      try {
+        savedEmail = sessionStorage.getItem(EMAIL_STORAGE_KEY) || '';
+        savedPin = sessionStorage.getItem(PIN_STORAGE_KEY) || '';
+      } catch (err) { /* sessionStorage unavailable; just log in fresh */ }
+      if (!savedEmail || !savedPin) return;
+      loginEmailInput.value = savedEmail;
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (res.ok) enterCheckinScreen(res.email, savedPin);
+        })
+        .withFailureHandler(function () { /* fall through to the login screen */ })
+        .ticketsCheckinLogin(savedEmail, savedPin);
+    })();
 
     var resultBox = document.getElementById('result');
     var dayInput = document.getElementById('dayInput'); // null for a single-day event - no selector rendered
@@ -91,28 +187,13 @@
       resultBox.style.display = 'block';
     }
 
-    function currentPin() {
-      var pin = pinInput.value.trim();
-      if (pin) { try { sessionStorage.setItem(PIN_STORAGE_KEY, pin); } catch (err) { /* fine without it */ } }
-      return pin;
-    }
-    function currentStaffName() {
-      var name = staffNameInput.value.trim();
-      try { sessionStorage.setItem(NAME_STORAGE_KEY, name); } catch (err) { /* fine without it */ }
-      return name;
-    }
     function currentDay() {
       return dayInput ? dayInput.value : '';
-    }
-    function requirePin() {
-      var pin = currentPin();
-      if (!pin) { showResult('Enter the check-in PIN first.', true); pinInput.focus(); return null; }
-      return pin;
     }
 
     // ---- Mode switching ----
     function showMode(mode) {
-      ['code', 'qr', 'search'].forEach(function (m) {
+      ['qr', 'code', 'search'].forEach(function (m) {
         document.getElementById('mode-' + m).hidden = (m !== mode);
       });
       document.querySelectorAll('.mode-tab').forEach(function (b) {
@@ -129,8 +210,6 @@
     function submitCode() {
       var code = codeInput.value.trim();
       if (!code) return;
-      var pin = requirePin();
-      if (!pin) return;
       var btn = document.getElementById('checkInBtn');
       btn.disabled = true;
       google.script.run
@@ -144,7 +223,7 @@
           btn.disabled = false;
           showResult('Something went wrong: ' + err.message, true);
         })
-        .ticketsCheckInByCode(code, pin, currentDay(), currentStaffName());
+        .ticketsCheckInByCode(code, sessionEmail, sessionPin, currentDay());
     }
     document.getElementById('checkInBtn').addEventListener('click', submitCode);
     codeInput.addEventListener('keydown', function (e) {
@@ -222,8 +301,6 @@
     var searchResultsEl = document.getElementById('searchResults');
     var searchDebounce = null;
     function runSearch() {
-      var pin = requirePin();
-      if (!pin) return;
       var q = searchInput.value.trim();
       searchResultsEl.innerHTML = '';
       if (q.length < 2) return;
@@ -257,7 +334,7 @@
                   btn.disabled = false;
                   showResult('Something went wrong: ' + err.message, true);
                 })
-                .ticketsCheckInById(m.registrationId, pin, currentDay(), currentStaffName());
+                .ticketsCheckInById(m.registrationId, sessionEmail, sessionPin, currentDay());
             };
             row.appendChild(label);
             row.appendChild(btn);
@@ -267,7 +344,7 @@
         .withFailureHandler(function (err) {
           showResult('Search failed: ' + err.message, true);
         })
-        .ticketsCheckInSearch(q, pin);
+        .ticketsCheckInSearch(q, sessionEmail, sessionPin);
     }
     searchInput.addEventListener('input', function () {
       clearTimeout(searchDebounce);

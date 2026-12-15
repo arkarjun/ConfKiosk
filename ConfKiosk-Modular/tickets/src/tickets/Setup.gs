@@ -15,6 +15,7 @@ function ticketsSetup_(ss) {
   var ticketTypes = ensureSheet_(ss, SHEET_TICKET_TYPES, ['TicketTypeId', 'Name', 'Price', 'Active']);
   var questions = ensureSheet_(ss, SHEET_TICKETS_QUESTIONS, ['QuestionId', 'Label', 'Type', 'Required', 'ValidationRule', 'Options', 'Order']);
   var coupons = ensureSheet_(ss, SHEET_COUPONS, ['Code', 'Mode', 'DiscountPercent', 'MaxUses', 'UsedCount', 'Status', 'Remaining']);
+  var checkinStaff = ensureSheet_(ss, SHEET_CHECKIN_STAFF, ['Email', 'Pin', 'Active', 'CreatedAt']);
 
   // Registrations' column list is built fresh every run: the fixed
   // columns the app itself owns, then one column per live
@@ -101,7 +102,7 @@ function ticketsSetup_(ss) {
   applyTicketsValidations_(ticketTypes, questions, coupons, ss);
   buildTicketsDashboard_(dashboard);
 
-  applyModuleTabColors_(ss, 'tickets', [SHEET_TICKET_TYPES, SHEET_TICKETS_QUESTIONS, SHEET_COUPONS, SHEET_REGISTRATIONS, SHEET_DASHBOARD]);
+  applyModuleTabColors_(ss, 'tickets', [SHEET_TICKET_TYPES, SHEET_TICKETS_QUESTIONS, SHEET_COUPONS, SHEET_REGISTRATIONS, SHEET_DASHBOARD, SHEET_CHECKIN_STAFF]);
 }
 
 /**
@@ -302,8 +303,12 @@ function ticketsReadmeRows_() {
     ['Registrations', 'QRCode', "A self-generated QR code image (a long data: URI, not a link) encoding CheckInCode, not the full RegistrationId. It's normal for this cell to look like a huge blob of text."],
     ['Registrations', 'CheckedIn', 'TRUE once the registrant has been checked in at the venue on at least one day. On a multi-day event (see CheckinMode/CheckinDates above) this is set the first time any day is checked in, and CheckedInAt/CheckedInBy then track the most recent check-in across any day - the separate per-day columns below hold each day\'s own status.'],
     ['Registrations', 'CheckInCode', 'A short 6-character code (also shown as text in the confirmation email, and encoded into the QRCode image) for typing in, searching by, or scanning at the check-in page.'],
-    ['Registrations', 'CheckedInBy', 'Who recorded the most recent check-in. Always ends "(checkin-pin)", since check-in uses the shared check-in PIN rather than a Google sign-in - no individual volunteer\'s identity is verified - but a staff member can optionally type their own name on the check-in page, which is included here and in the Log tab for a rough attribution trail.'],
+    ['Registrations', 'CheckedInBy', "Who recorded the most recent check-in: the check-in desk staff member's own email, verified against the CheckinStaff tab when they logged in to the check-in page (see CheckinStaff below) - not a Google sign-in, but a real, attributable identity rather than a shared PIN."],
     ['Registrations', '(one "CheckedIn: <date>"/"CheckedInAt: <date>" pair per event day)', 'Only appears once CheckinMode is set to multi and at least one date is listed in CheckinDates - see those two rows above, set from the admin page\'s Event settings, not hand-edited here. One TRUE/FALSE + timestamp pair per event day, so the same registrant can be checked in separately on each day rather than just once overall. A registration already checked in for one day can still be checked in for a different day; it is only rejected as "already checked in" for the same day twice.'],
+    ['CheckinStaff', 'Email', 'A check-in desk volunteer\'s email, used to log in to the check-in page (together with Pin) instead of a Google sign-in. Added/deactivated from the admin page\'s Check-in staff section, not hand-edited here.'],
+    ['CheckinStaff', 'Pin', 'A 4-character PIN auto-generated when this person was added, shown once to the admin to relay to them. Regenerate it from the admin page if it needs to change.'],
+    ['CheckinStaff', 'Active', 'TRUE to allow this email+PIN pair to log in at check-in, FALSE to revoke it without deleting the row (so their past CheckedInBy entries stay meaningful).'],
+    ['CheckinStaff', 'CreatedAt', 'When this check-in staff member was added - maintained automatically.'],
     ['Dashboard', '(all)', "Live formulas reading from Registrations/Coupons. Don't hand-edit; they will be overwritten if setup ever regenerates this tab."]
   ]);
   return rows;
@@ -347,4 +352,17 @@ function ticketsBackfillQuestionColumns_() {
     if (changed) updated++;
   }
   Logger.log('ticketsBackfillQuestionColumns_: updated ' + updated + ' row(s).');
+}
+
+/**
+ * Same no-arguments wrapper pattern as the kernel's
+ * runResetConfKiosk() (see ../kernel/Setup.gs for the full
+ * explanation): ticketsBackfillQuestionColumns_ ends in an underscore,
+ * so the Apps Script editor's "select function to run" dropdown hides
+ * it, even though its own doc comment above says to run it from
+ * there. Select and run THIS function from the dropdown instead; it
+ * does nothing but call ticketsBackfillQuestionColumns_().
+ */
+function runTicketsBackfillQuestionColumns() {
+  ticketsBackfillQuestionColumns_();
 }

@@ -15,3 +15,4 @@ var SHEET_TICKETS_QUESTIONS = 'Tickets_Questions';
 var SHEET_COUPONS = 'Coupons';
 var SHEET_REGISTRATIONS = 'Registrations';
 var SHEET_DASHBOARD = 'Dashboard';
+var SHEET_CHECKIN_STAFF = 'CheckinStaff';

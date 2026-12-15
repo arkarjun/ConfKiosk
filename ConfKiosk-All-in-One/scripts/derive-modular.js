@@ -180,11 +180,12 @@ function deriveOne(moduleName) {
     : [];
   const checkinStepLines = needsCheckinPin
     ? [
-        '5. Set a check-in PIN by running `setCheckinPin_("your-pin")` from the',
-        '   Apps Script editor (owner only). Check-in staff enter this PIN',
-        '   instead of signing in to Google - the check-in page is',
-        `   \`<url>/exec?module=${moduleName}&page=checkin\`, on the **public**`,
-        '   deployment, not the admin one.',
+        '5. If you plan to use check-in: add each desk volunteer from the',
+        '   admin page\'s "Check-in staff" section (an email + an',
+        '   auto-generated PIN). They log in with that email and PIN on the',
+        '   check-in page instead of signing in to Google - the check-in page',
+        `   is \`<url>/exec?module=${moduleName}&page=checkin\`, on the`,
+        '   **public** deployment, not the admin one.',
         ''
       ]
     : [];
