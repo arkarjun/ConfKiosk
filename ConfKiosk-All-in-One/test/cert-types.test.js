@@ -24,10 +24,6 @@ module.exports = function run() {
   // ---- prefixed keys and columns ----
   assert.strictEqual(T.certKey_('volunteer', 'EmailBody'), 'certify.volunteer.EmailBody');
   assert.strictEqual(T.certColumn_('volunteer'), 'certify.volunteer');
-  assert.ok(T.isCertColumn_('certify.volunteer'));
-  assert.ok(T.isCertColumn_(' Certify.Talk '));
-  assert.ok(!T.isCertColumn_('Name'));
-  assert.ok(!T.isCertColumn_('certification'));
 
   // ---- the list of types ----
   const raw = { 'certify.certs': ' participation, talk ,Bad Id,talk,,volunteer' };

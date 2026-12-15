@@ -38,16 +38,18 @@ function saveCert_(ss, certId, patch) {
 /** Add a certificate type: list it in certify.certs, give it defaults,
  *  and make sure its Participants column and the Issued tab exist.
  *  Adding a label whose id already exists in the Sheet (for example one
- *  removed earlier) simply brings it back with its old settings. */
+ *  removed earlier) simply brings it back with its old settings. A label
+ *  that slugifies to an id already in the active list (two labels such
+ *  as "Team!" and "Team?" both becoming "team", or the same label typed
+ *  twice) gets a numeric suffix instead (team, team-2, team-3, ...) via
+ *  uniqueCertId_ - since 2026-12-15 this is silent rather than an error,
+ *  so adding a type never stops to ask the admin for a different name. */
 function addCert_(ss, label) {
   label = (label || '').toString().trim();
   if (!label) throw new Error('Give the certificate type a name, for example "Volunteer".');
   var raw = getConfigMap_(ss);
   var ids = parseCertIds_(raw);
-  var id = slugifyCertId_(label);
-  if (ids.indexOf(id) !== -1) {
-    throw new Error('There is already a certificate type called "' + readCertConfig_(raw, id).label + '".');
-  }
+  var id = uniqueCertId_(label, ids);
   var rows = {};
   rows['certify.certs'] = ids.concat([id]).join(',');
   var alreadyKnown = raw[certKey_(id, 'Label')] !== undefined;

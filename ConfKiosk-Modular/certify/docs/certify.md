@@ -58,6 +58,17 @@ kernel.
   `certify.PortalUrl` row. See `../../docs/tickets.md`'s "Config key
   consolidation" note and `../../docs/ARCHITECTURE.md` "Tab and
   Config-key prefixing".
+- **Dead-code cleanup (2026-12-15).** `CertTypes.gs` had two
+  test-only, never-called functions: `isCertColumn_` (a strict subset
+  of `isSystemColumn_` in `Fields.gs`, which is what the Admin panel's
+  field picker actually uses) and `uniqueCertId_` (a slug
+  disambiguator that `addCert_` never called, throwing an error on a
+  colliding id instead). `isCertColumn_` is deleted. `uniqueCertId_` is
+  now wired into `addCert_`: a label that slugifies to an id already
+  in use gets a numeric suffix (`team`, `team-2`, `team-3`, ...)
+  instead of stopping the admin with an error. This does not change
+  how a removed certificate type's old id is restored, since that path
+  never reaches the collision check.
 
 ## Not ported (deliberately out of scope for this pass)
 

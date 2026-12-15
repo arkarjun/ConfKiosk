@@ -110,11 +110,6 @@ function certifyGetCertTypesForIntegration_(ss) {
   });
 }
 
-/** True for a Participants header that belongs to Certify ("certify.x"). */
-function isCertColumn_(header) {
-  return (header || '').toString().trim().toLowerCase().indexOf(CERT_PREFIX_) === 0;
-}
-
 /** Certificate type ids from the raw Config map, in listed order,
  *  ignoring anything invalid or repeated. */
 function parseCertIds_(raw) {
@@ -248,7 +243,6 @@ if (typeof module !== 'undefined') {
     uniqueCertId_: uniqueCertId_,
     certKey_: certKey_,
     certColumn_: certColumn_,
-    isCertColumn_: isCertColumn_,
     parseCertIds_: parseCertIds_,
     readSettings_: readSettings_,
     readCertConfig_: readCertConfig_,
