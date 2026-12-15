@@ -14,7 +14,7 @@ function certifySetup_(ss) {
 
 function certifyReadmeRows_() {
   return [
-    ['Participants', '', 'Certify\'s own list of people, independent of any other module (see the project's docs/OVERVIEW.md on why Certify keeps its own tab rather than reading Tickets\' directly, for now). Name, Email and Code are required; add any other column you like (Designation, Team, Hours...) - every column becomes a {{Placeholder}} in certificate emails and a positionable field on the certificate itself.'],
+    ['Participants', '', 'Certify\'s own list of people, independent of any other module (see the project\'s docs/OVERVIEW.md on why Certify keeps its own tab rather than reading Tickets\' directly, for now). Name, Email and Code are required; add any other column you like (Designation, Team, Hours...) - every column becomes a {{Placeholder}} in certificate emails and a positionable field on the certificate itself.'],
     ['Participants', 'Code', 'A unique access code per person. Generate these from the Admin panel once your list is in.'],
     ['Participants', 'certify.<id>', 'One checkbox column per certificate type (added automatically when you create a type from the Admin panel). TRUE issues that certificate to that row.'],
     ['Certify_Issued', '', 'One row per certificate type and person: whether it has been emailed and downloaded. Do not hand-edit - a person with no row here simply has not been emailed or downloaded anything yet.'],
