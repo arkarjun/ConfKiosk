@@ -13,7 +13,10 @@
  * wipes every tab and module-created Drive file, then calls
  * setupEverything() again, for a clean test start without deleting or
  * duplicating the Sheet itself. Not for organiser use - see its own
- * comment below.
+ * comment below. Run it via runResetConfKiosk(), its plain wrapper -
+ * the Apps Script editor's function dropdown hides any function whose
+ * name ends in an underscore, so resetConfKiosk_ itself never appears
+ * there, however correctly it has been pushed.
  */
 
 var PROP_SHEET_ID = 'CONFKIOSK_SHEET_ID';
@@ -132,8 +135,10 @@ function setupEverything() {
  *
  * Owner-only (requireOwner_, the same gate setupEverything uses), and
  * irreversible beyond the Sheet's own version history (File > Version
- * history, in the Sheet itself). Run it by hand from the Apps Script
- * editor's function dropdown; never call it from any module's code.
+ * history, in the Sheet itself). Never call it from any module's
+ * code - run it by hand via runResetConfKiosk() below, since the
+ * Apps Script editor's function dropdown does not list a function
+ * whose name ends in an underscore.
  */
 function resetConfKiosk_() {
   requireOwner_();
@@ -175,4 +180,27 @@ function resetConfKiosk_() {
 
   log_(ss, 'kernel', Session.getEffectiveUser().getEmail(), 'reset',
     'resetConfKiosk_ ran - every tab and module-created Drive file rebuilt from scratch');
+}
+
+/**
+ * runResetConfKiosk() - plain-named wrapper around resetConfKiosk_(),
+ * with no other job than to be selectable from the Apps Script
+ * editor's "select function to run" dropdown.
+ *
+ * The Apps Script platform hides any function whose name ends in an
+ * underscore from google.script.run (documented), and the editor's
+ * manual run dropdown does the same (not documented by Google, but
+ * consistently observed - every underscore-suffixed function in this
+ * project is absent from that dropdown, this one included until this
+ * wrapper was added). That is a naming-convention side effect, not a
+ * push or caching problem: the function is present and correct either
+ * way, the dropdown simply will not list it.
+ *
+ * Select and run THIS function from the dropdown to reset the test
+ * Sheet; it does nothing but call resetConfKiosk_(), so the owner
+ * check, Drive clean-up and rebuild all happen exactly as documented
+ * above.
+ */
+function runResetConfKiosk() {
+  resetConfKiosk_();
 }
