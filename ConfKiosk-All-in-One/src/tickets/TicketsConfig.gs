@@ -158,7 +158,11 @@ function ticketsExtractDataUriParts_(dataUri) {
 function ticketsPaymentQrImageUrl_(fileId) {
   var id = (fileId === undefined || fileId === null) ? '' : String(fileId).trim();
   if (!id) return '';
-  return 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(id);
+  // drive.google.com/uc?export=view stopped reliably embedding as an <img>
+  // some time ago (Google began returning 403 Forbidden for many files) -
+  // the thumbnail endpoint below is the current working replacement for
+  // inline display; sz=w1000 keeps it large enough to stay scannable.
+  return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w1000';
 }
 
 if (typeof module !== 'undefined') {

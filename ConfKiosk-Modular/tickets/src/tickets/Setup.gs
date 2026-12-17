@@ -17,6 +17,35 @@ function ticketsSetup_(ss) {
   var coupons = ensureSheet_(ss, SHEET_COUPONS, ['Code', 'Mode', 'DiscountPercent', 'MaxUses', 'UsedCount', 'Status', 'Remaining']);
   var checkinStaff = ensureSheet_(ss, SHEET_CHECKIN_STAFF, ['Email', 'Pin', 'Active', 'CreatedAt']);
 
+  // Default rows and Config migrations run before Registrations' column
+  // list is worked out below (2026-12-17 fix): that computation reads
+  // Tickets_Questions (for name/email/phone) and Config's CheckinMode/
+  // CheckinDates (for the per-day check-in columns), so on a brand-new
+  // Sheet both must already be in place by then - otherwise Registrations
+  // is built missing those columns, permanently, even though the admin
+  // page still shows them as headers (it reads Tickets_Questions and
+  // Config fresh on every page load, independent of what actually exists
+  // on Registrations). A second run of setup does self-heal this -
+  // ensureColumns_ only ever appends what is missing - but putting this
+  // first means a brand-new Sheet's first-ever run gets it right straight
+  // away.
+  if (ticketTypes.getLastRow() < 2) {
+    ticketTypes.getRange(2, 1, 2, 4).setValues([
+      ['early-bird', 'Early Bird', 500, true],
+      ['regular', 'Regular', 800, true]
+    ]);
+  }
+  if (questions.getLastRow() < 2) {
+    questions.getRange(2, 1, 3, 7).setValues([
+      ['name', 'Full name', 'text', true, 'nonempty', '', 1],
+      ['email', 'Email address', 'email', true, 'email', '', 2],
+      ['phone', 'Mobile number', 'tel', true, 'digits:10', '', 3]
+    ]);
+  }
+  migrateLegacyCheckinConfig_(ss);
+  migratePaymentQrToDrive_(ss);
+  seedTicketsConfig_(ss);
+
   // Registrations' column list is built fresh every run: the fixed
   // columns the app itself owns, then one column per live
   // Tickets_Questions question (named by QuestionId, the stable field
@@ -80,24 +109,6 @@ function ticketsSetup_(ss) {
   var registrations = ensureSheet_(ss, SHEET_REGISTRATIONS, registrationsHeaders);
   ensureColumns_(registrations, registrationsHeaders);
   var dashboard = ensureSheet_(ss, SHEET_DASHBOARD, ['Metric', 'Value']);
-
-  migrateLegacyCheckinConfig_(ss);
-  migratePaymentQrToDrive_(ss);
-  seedTicketsConfig_(ss);
-
-  if (ticketTypes.getLastRow() < 2) {
-    ticketTypes.getRange(2, 1, 2, 4).setValues([
-      ['early-bird', 'Early Bird', 500, true],
-      ['regular', 'Regular', 800, true]
-    ]);
-  }
-  if (questions.getLastRow() < 2) {
-    questions.getRange(2, 1, 3, 7).setValues([
-      ['name', 'Full name', 'text', true, 'nonempty', '', 1],
-      ['email', 'Email address', 'email', true, 'email', '', 2],
-      ['phone', 'Mobile number', 'tel', true, 'digits:10', '', 3]
-    ]);
-  }
 
   applyTicketsValidations_(ticketTypes, questions, coupons, ss);
   buildTicketsDashboard_(dashboard);

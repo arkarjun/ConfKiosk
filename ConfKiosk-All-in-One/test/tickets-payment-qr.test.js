@@ -32,7 +32,7 @@ module.exports = function run() {
   // ---- ticketsPaymentQrImageUrl_ ----
   assert.strictEqual(
     T.ticketsPaymentQrImageUrl_('1AbC-xyz_123'),
-    'https://drive.google.com/uc?export=view&id=1AbC-xyz_123'
+    'https://drive.google.com/thumbnail?id=1AbC-xyz_123&sz=w1000'
   );
   // blank/missing file id -> blank URL, the "no QR uploaded" signal used everywhere else
   assert.strictEqual(T.ticketsPaymentQrImageUrl_(''), '');

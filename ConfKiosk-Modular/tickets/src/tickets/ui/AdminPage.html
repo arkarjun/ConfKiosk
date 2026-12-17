@@ -109,6 +109,15 @@
       <button id="generateBtn" class="primary">Generate</button>
       <pre id="couponResult" style="white-space:pre-wrap; font-size:12px;"></pre>
     </div>
+
+    <div class="card">
+      <h2>Existing coupons</h2>
+      <p class="hint">A read-only mirror of the Coupons sheet tab - disabling a code early or editing its details still needs the sheet itself for now.</p>
+      <table id="couponsTable">
+        <thead><tr><th>Code</th><th>Mode</th><th>Discount %</th><th>Max uses</th><th>Used</th><th>Status</th><th>Remaining</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
   </section>
 
   <section id="section-registrations" class="admin-section" hidden>
@@ -121,7 +130,7 @@
       <h2>Awaiting payment</h2>
       <p class="hint">The registrant has not yet submitted a payment reference.</p>
       <table id="awaitingPaymentTable">
-        <thead><tr><th>ID</th><th>Since</th><th>Amount</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>ID</th><th>Since</th><th>Amount</th><th></th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
@@ -130,7 +139,7 @@
       <h2>Awaiting verification</h2>
       <p class="hint">The registrant has submitted a payment reference - check it against your bank/UPI statement, then confirm or reject.</p>
       <table id="awaitingVerificationTable">
-        <thead><tr><th>ID</th><th>Since</th><th>Amount</th><th>Ref</th><th>Sender</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>ID</th><th>Since</th><th>Amount</th><th>Ref</th><th>Sender</th><th></th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
@@ -484,6 +493,8 @@
         apBody.innerHTML = '';
         data.awaitingPayment.forEach(function (r) {
           var tr = document.createElement('tr');
+          var nameCell = document.createElement('td'); nameCell.textContent = r.name || '';
+          var emailCell = document.createElement('td'); emailCell.textContent = r.email || '';
           var idCell = document.createElement('td'); idCell.textContent = r.id;
           var sinceCell = document.createElement('td'); sinceCell.textContent = r.since;
           var amountCell = document.createElement('td'); amountCell.textContent = 'Rs. ' + r.amount;
@@ -499,7 +510,7 @@
               .ticketsReleaseRegistration(r.id);
           };
           actionCell.appendChild(btn);
-          tr.appendChild(idCell); tr.appendChild(sinceCell); tr.appendChild(amountCell); tr.appendChild(actionCell);
+          tr.appendChild(nameCell); tr.appendChild(emailCell); tr.appendChild(idCell); tr.appendChild(sinceCell); tr.appendChild(amountCell); tr.appendChild(actionCell);
           apBody.appendChild(tr);
         });
 
@@ -507,6 +518,8 @@
         avBody.innerHTML = '';
         data.awaitingVerification.forEach(function (r) {
           var tr = document.createElement('tr');
+          var nameCell = document.createElement('td'); nameCell.textContent = r.name || '';
+          var emailCell = document.createElement('td'); emailCell.textContent = r.email || '';
           var idCell = document.createElement('td'); idCell.textContent = r.id;
           var sinceCell = document.createElement('td'); sinceCell.textContent = r.since;
           var amountCell = document.createElement('td'); amountCell.textContent = 'Rs. ' + r.amount;
@@ -540,7 +553,7 @@
 
           actionCell.appendChild(confirmBtn);
           actionCell.appendChild(rejectBtn);
-          tr.appendChild(idCell); tr.appendChild(sinceCell); tr.appendChild(amountCell);
+          tr.appendChild(nameCell); tr.appendChild(emailCell); tr.appendChild(idCell); tr.appendChild(sinceCell); tr.appendChild(amountCell);
           tr.appendChild(refCell); tr.appendChild(senderCell); tr.appendChild(actionCell);
           avBody.appendChild(tr);
         });
@@ -710,6 +723,7 @@
             btn.disabled = false;
             if (result.ok) {
               couponResult.textContent = result.code + '  (up to ' + result.maxUses + ' uses, ' + result.discountPercent + '% off)\n\nShare this one code with the group.';
+              loadCoupons();
             } else {
               couponResult.textContent = result.error;
             }
@@ -727,6 +741,7 @@
           .withSuccessHandler(function (codes) {
             btn.disabled = false;
             couponResult.textContent = codes.join('\n');
+            loadCoupons();
           })
           .withFailureHandler(function (err) {
             btn.disabled = false;
@@ -735,6 +750,34 @@
           .ticketsGenerateBatchCoupons(prefix, count, batchDiscount);
       }
     });
+
+    function loadCoupons() {
+      google.script.run.withSuccessHandler(function (coupons) {
+        var tbody = document.querySelector('#couponsTable tbody');
+        tbody.innerHTML = '';
+        if (!coupons.length) {
+          var tr = document.createElement('tr');
+          var td = document.createElement('td');
+          td.colSpan = 7;
+          td.className = 'hint';
+          td.textContent = 'No coupons generated yet.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+        coupons.forEach(function (c) {
+          var tr = document.createElement('tr');
+          [c.code, c.mode, c.discountPercent, c.maxUses, c.usedCount, c.status, c.remaining].forEach(function (v) {
+            var td = document.createElement('td');
+            td.textContent = (v === undefined || v === null) ? '' : String(v);
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+      }).withFailureHandler(function (err) {
+        alert('Could not load coupons: ' + err.message);
+      }).ticketsAdminListCoupons();
+    }
 
     window.onload = function () {
       document.querySelectorAll('.sidebar-link').forEach(function (b) {
@@ -769,6 +812,7 @@
       loadTypes();
       loadRegistrations();
       loadCheckinStaff();
+      loadCoupons();
     };
   </script>
 </body>

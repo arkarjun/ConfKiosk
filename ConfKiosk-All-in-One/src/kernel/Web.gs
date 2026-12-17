@@ -68,6 +68,16 @@ function doGet(e) {
  */
 function landingPage_(ss) {
   var base = ScriptApp.getService().getUrl() || '';
+  // The Check-in card below is always public, so it must always point at
+  // the Public deployment's own URL, never whichever deployment happens to
+  // be serving this request - base (ScriptApp.getService().getUrl()) is
+  // request-dependent and unreliable across deployments, so an admin
+  // viewing this page through the Admin deployment would otherwise get a
+  // Check-in link that also required Google sign-in, defeating the
+  // email+PIN model entirely. publicBase falls back to base until
+  // PublicDeploymentUrl (Config, see kernel/Config.gs) is filled in, so
+  // this is harmless before that happens.
+  var publicBase = (getConfigMap_(ss).PublicDeploymentUrl || base).toString().trim().replace(/\/$/, '');
   var email = getActiveEmail_();
   var admin = !!(email && isEmailAdmin_(ss, email));
   // Every module that splits admin from public pages does so with
@@ -95,7 +105,7 @@ function landingPage_(ss) {
   // email+PIN pair instead (see tickets/CheckinStaff.gs). Only shown
   // if Tickets is actually present on this Sheet.
   if (present.indexOf('tickets') !== -1) {
-    cards += '<a class="kernel-landing-card" target="_top" href="' + base + '?module=tickets&page=checkin">' +
+    cards += '<a class="kernel-landing-card" target="_top" href="' + publicBase + '?module=tickets&page=checkin">' +
       '<p class="name">Check-in</p><p class="desc">Scan or type a check-in code at the door.</p></a>';
   }
   // The Sheet-link card is admin-only: a public visitor landing on

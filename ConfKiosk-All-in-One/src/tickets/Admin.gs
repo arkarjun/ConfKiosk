@@ -25,13 +25,23 @@ function ticketsGetAdminSummary() {
     var row = entry.row;
     var status = row.Status;
     if (status === 'Confirmed') confirmedCount++;
+    // name/email read the same way Email.gs's ticketsConfirmRegistration_
+    // does: by the default QuestionIds these two questions are seeded with
+    // (see ticketsSetup_). An admin who renames either question's
+    // QuestionId away from "name"/"email" would need this updated to
+    // match - there is no error today if they no longer line up, the
+    // value is just blank.
     if (status === 'Pending Payment') {
-      awaitingPayment.push({ id: row.RegistrationId, since: String(row.Timestamp), amount: row.Price });
+      awaitingPayment.push({
+        id: row.RegistrationId, since: String(row.Timestamp), amount: row.Price,
+        name: row.name || '', email: row.email || ''
+      });
     }
     if (status === 'Payment Submitted') {
       awaitingVerification.push({
         id: row.RegistrationId, since: String(row.Timestamp), amount: row.Price,
-        paymentRef: row.PaymentRef || '', senderId: row.SenderId || ''
+        paymentRef: row.PaymentRef || '', senderId: row.SenderId || '',
+        name: row.name || '', email: row.email || ''
       });
     }
   });

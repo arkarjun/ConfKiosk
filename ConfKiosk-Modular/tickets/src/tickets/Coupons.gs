@@ -170,3 +170,22 @@ function ticketsCreateSpeakerCoupon_(ss, email) {
   log_(ss, 'tickets', 'cfp-app', 'speaker_coupon_created', code + ' for ' + email);
   return code;
 }
+
+/** Admin action: every coupon row, read-only - the "Existing coupons" list on the admin page, a plain mirror of the Coupons sheet tab. */
+function ticketsAdminListCoupons() {
+  var ss = getKernelSs_();
+  requireAdmin_(ss);
+  var sheet = getSheetOrThrow_(ss, SHEET_COUPONS);
+  return allRowsByHeader_(sheet, 'Code').map(function (entry) {
+    var row = entry.row;
+    return {
+      code: row.Code,
+      mode: row.Mode,
+      discountPercent: row.DiscountPercent,
+      maxUses: row.MaxUses,
+      usedCount: row.UsedCount,
+      status: row.Status,
+      remaining: row.Remaining
+    };
+  });
+}

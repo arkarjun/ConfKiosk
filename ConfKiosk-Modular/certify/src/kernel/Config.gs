@@ -19,7 +19,8 @@ var KERNEL_CONFIG_KEYS_ = [
   ['EventName', 'My Event 2026', 'The event name. Used across every module and in {{EventName}} email tokens.'],
   ['OrganiserName', '', 'Shown as the sender name on confirmation/notification emails. Blank falls back to your Google account name.'],
   ['ReplyToEmail', '', 'Optional reply-to address for emails sent by any module.'],
-  ['AdminDeploymentUrl', '', 'The URL of your admin deployment (see README "Deploy this" - you need two deployments, one public and one admin). Paste it here once that second deployment exists, so a denied visitor on the public deployment can be pointed at it.']
+  ['AdminDeploymentUrl', '', 'The URL of your admin deployment (see README "Deploy this" - you need two deployments, one public and one admin). Paste it here once that second deployment exists, so a denied visitor on the public deployment can be pointed at it.'],
+  ['PublicDeploymentUrl', '', 'The URL of your public deployment (see README "Deploy this" - you need two deployments, one public and one admin). Paste it here once that second deployment exists, so the Check-in card on the landing page always points at the public deployment, even when viewed through the admin deployment.']
 ];
 
 /** The whole Config tab as { key: value }. Values are returned exactly as
