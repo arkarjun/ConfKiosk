@@ -59,9 +59,15 @@ function ticketsSubmitRegistration(formData) {
   // Written by header, not position: the fixed fields plus one entry per
   // answer, keyed by its QuestionId - each lands in that question's own
   // column (see ticketsSetup_), wherever it currently sits on the sheet.
-  // An answer whose QuestionId this sheet doesn't have a column for yet
-  // (setup hasn't run since the question was added) is silently dropped
-  // by appendRowByHeader_, same as always - re-run setup to pick it up.
+  // A question added after this Sheet was last set up would otherwise
+  // have no column yet, and appendRowByHeader_ would silently drop its
+  // answer - ensureColumns_ here closes that gap by adding any missing
+  // question column on the spot, the same way Pulse's storeResponse_
+  // grows Responses at submission time (2026-12-17), so no separate
+  // setup re-run is needed after adding a question.
+  var registrationsSheet = getSheetOrThrow_(ss, SHEET_REGISTRATIONS);
+  ensureColumns_(registrationsSheet, ticketsGetQuestions_(ss).map(function (q) { return q.QuestionId; }));
+
   var values = {
     RegistrationId: registrationId,
     Timestamp: new Date(),
@@ -73,7 +79,7 @@ function ticketsSubmitRegistration(formData) {
   };
   Object.keys(answers).forEach(function (qid) { values[qid] = answers[qid]; });
 
-  appendRowByHeader_(getSheetOrThrow_(ss, SHEET_REGISTRATIONS), values, 'RegistrationId');
+  appendRowByHeader_(registrationsSheet, values, 'RegistrationId');
   log_(ss, 'tickets', 'system', 'registration_submitted', registrationId + ' (' + status + ')');
 
   if (status === 'Confirmed') {
