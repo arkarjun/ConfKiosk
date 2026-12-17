@@ -74,6 +74,21 @@ function ticketsReleaseCoupon(code) {
   var ss = getKernelSs_();
   var email = requireAdmin_(ss);
   if (!code) return { ok: true };
+  return ticketsReleaseCoupon_(ss, code, email);
+}
+
+/**
+ * Internal core of ticketsReleaseCoupon, usable without an admin session.
+ * Called directly from ticketsSubmitRegistration when a registrant uses
+ * the Payment screen's Back button to edit an already-submitted Pending
+ * Payment registration, releasing its old coupon hold before a new one
+ * is taken so editing never double-counts a coupon against itself
+ * (2026-12-17). actorEmail is optional - omit it for a system-triggered
+ * release, same as every other system-originated log_ call in this
+ * project.
+ */
+function ticketsReleaseCoupon_(ss, code, actorEmail) {
+  if (!code) return { ok: true };
   var lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
@@ -86,7 +101,7 @@ function ticketsReleaseCoupon(code) {
         sheet.getRange(i + 1, 5).setValue(newUsed);
         sheet.getRange(i + 1, 6).setValue('active');
         sheet.getRange(i + 1, 7).setValue(maxUses - newUsed);
-        log_(ss, 'tickets', email, 'coupon_release', code);
+        log_(ss, 'tickets', actorEmail || 'system', 'coupon_release', code);
         return { ok: true };
       }
     }

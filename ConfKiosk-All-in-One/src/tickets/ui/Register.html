@@ -41,6 +41,7 @@
   </div>
 
   <div class="card" id="payment-card" style="display:none;">
+    <button type="button" id="paymentBackBtn" class="secondary">Back</button>
     <h1>Payment</h1>
     <p>Amount due: <strong id="paymentAmount"></strong></p>
     <? if (paymentQrImageUrl) { ?>
@@ -186,7 +187,11 @@
         ticketTypeId: document.getElementById('ticketType').value,
         couponCode: document.getElementById('couponCode').value.trim(),
         answers: answers,
-        hp: document.getElementById('hp').value
+        hp: document.getElementById('hp').value,
+        // Set only after the Back button below has been used once -
+        // tells the server to update that same Pending Payment
+        // registration instead of creating a new one.
+        editRegistrationId: currentRegistrationId
       };
 
       google.script.run
@@ -276,6 +281,18 @@
       }
       updatePriceDisplay();
     }
+
+    document.getElementById('paymentBackBtn').addEventListener('click', function () {
+      // Everything already typed into the registration form is still
+      // there underneath - this only swaps which card is visible, it
+      // never resets reg-form. Resubmitting sends editRegistrationId
+      // (see the reg-form submit handler above), so the server updates
+      // this same registration rather than creating a second one.
+      document.getElementById('payment-card').style.display = 'none';
+      document.getElementById('paymentMessage').style.display = 'none';
+      document.getElementById('payment-form').reset();
+      document.getElementById('reg-card').style.display = 'block';
+    });
 
     document.getElementById('registerNewBtn').addEventListener('click', startNewRegistration);
     document.getElementById('registerNewBtn2').addEventListener('click', startNewRegistration);
