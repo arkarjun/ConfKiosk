@@ -7,6 +7,35 @@ a kernel instead of each being its own standalone script. Read
 together, then [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how
 this specific project is put together.
 
+## Why ConfKiosk
+
+I have organised and volunteered at a fair few conferences over the
+years, State of the Map among them, usually on a budget that would
+make most event planners wince. Registration running off a shared
+spreadsheet. Check-in done by scanning a printed list with a
+highlighter. Certificates sent out a week late because nobody had the
+time to generate them properly.
+
+Somewhere in the middle of one of those events, the thought stuck: a
+small conference does not need an expensive ticketing platform or a
+dedicated ops team behind it. It needs something low tech, built on
+tools people already have open anyway, Google Sheets and a bit of
+Apps Script.
+
+That thought is where ConfKiosk started. It is built for the kind of
+event I kept finding myself running: limited budget, small team, big
+enough that doing registration and check-in by hand stops working.
+
+Open data and open source are not an afterthought here, they are
+where I come from. I have been living inside that philosophy for
+years, so open-sourcing ConfKiosk was never really a decision. Anyone
+running a conference on a shoestring should be able to pick this up,
+set it up on their own Sheet, and use it without asking anyone's
+permission.
+
+Running something similar? I would like to hear how it goes. Find me
+@arkarjun.
+
 `ConfKiosk-Modular/` (a sibling folder) holds a standalone single-module
 build of each module, generated from this project by
 `scripts/derive-modular.js` rather than hand-maintained separately -

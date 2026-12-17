@@ -134,3 +134,173 @@ function pulseAdminSendBatch() {
   var me = requireAdmin_(ss);
   return pulseSendBatch_(ss, pulseGetConfig_(ss), me);
 }
+
+// ===================== Questions (admin) =====================
+//
+// Admin CRUD for the Pulse_Questions tab, added 2026-12-17 so an admin
+// can manage feedback questions from the admin page instead of editing
+// the sheet tab directly. Modelled loosely on Google Forms: add, edit,
+// reorder (up/down), deactivate/reactivate and delete a question.
+// QuestionId itself is immutable once created, since it is the literal
+// Responses column name and renaming it once responses arrive would
+// silently start a new, empty column (see Setup.gs's own ReadMe note).
+// Unlike Tickets, Pulse already has a first-class Active flag (a
+// question can be hidden from the live form without losing its past
+// answers), so deactivate/reactivate is offered as a separate, softer
+// action from outright delete.
+
+/** Admin action: every question row, in sheet order, raw - including inactive rows and anything loadQuestions_ would reject, so the admin can actually see and fix a broken row. */
+function pulseAdminListQuestions() {
+  var ss = getKernelSs_();
+  requireAdmin_(ss);
+  var sheet = getSheetOrThrow_(ss, SHEET_QUESTIONS);
+  return allRowsByHeader_(sheet, 'QuestionId').map(function (entry) {
+    var row = entry.row;
+    return {
+      questionId: row.QuestionId,
+      section: row.Section || '',
+      sectionType: (String(row.SectionType || '').trim().toLowerCase() === 'session') ? 'Session' : 'General',
+      speaker: row.Speaker || '',
+      speakerEmail: row.SpeakerEmail || '',
+      type: row.Type || '',
+      text: row.Text || '',
+      options: row.Options || '',
+      required: parseBool_(row.Required),
+      order: Number(row.Order) || 0,
+      active: row.Active === '' || row.Active === undefined || row.Active === null ? true : parseBool_(row.Active)
+    };
+  });
+}
+
+/** Pure: a payload's Type/Text/Options, validated the same way normalizeQuestions_ validates a live row - returns an error string, or null if the payload is fine to save. */
+function pulseValidateQuestionPayload_(payload) {
+  var type = String((payload && payload.type) || '').trim().toLowerCase();
+  if (!QUESTION_TYPES_[type]) {
+    return 'Unknown question type "' + ((payload && payload.type) || '') + '". Use one of: ' + Object.keys(QUESTION_TYPES_).join(', ') + '.';
+  }
+  var text = String((payload && payload.text) || '').trim();
+  if (!text) return 'Question text is required.';
+  if (type === 'single' || type === 'multi') {
+    if (splitOptions_(payload && payload.options).length < 2) {
+      return 'A "' + type + '" question needs at least two options separated by |.';
+    }
+  }
+  return null;
+}
+
+/** Admin action: adds a new question to the end of the list. */
+function pulseAdminAddQuestion(payload) {
+  var ss = getKernelSs_();
+  var email = requireAdmin_(ss);
+  var qid = String((payload && payload.questionId) || '').trim();
+  if (!qid || !/^[A-Za-z0-9_\-]+$/.test(qid)) {
+    return { ok: false, error: 'QuestionId may only use letters, numbers, _ and -, and cannot be blank.' };
+  }
+  if (RESERVED_IDS_.indexOf(qid.toLowerCase()) !== -1) {
+    return { ok: false, error: 'QuestionId "' + qid + '" is reserved.' };
+  }
+
+  var sheet = getSheetOrThrow_(ss, SHEET_QUESTIONS);
+  var existing = allRowsByHeader_(sheet, 'QuestionId');
+  if (existing.some(function (e) { return String(e.row.QuestionId).toLowerCase() === qid.toLowerCase(); })) {
+    return { ok: false, error: 'A question with QuestionId "' + qid + '" already exists.' };
+  }
+
+  var badPayload = pulseValidateQuestionPayload_(payload);
+  if (badPayload) return { ok: false, error: badPayload };
+
+  var sectionType = (payload && String(payload.sectionType || '').trim().toLowerCase() === 'session') ? 'Session' : 'General';
+  var maxOrder = existing.reduce(function (m, e) { var n = Number(e.row.Order); return isNaN(n) ? m : Math.max(m, n); }, 0);
+  appendRowByHeader_(sheet, {
+    QuestionId: qid,
+    Section: String((payload && payload.section) || '').trim() || 'General',
+    SectionType: sectionType,
+    Speaker: sectionType === 'Session' ? String((payload && payload.speaker) || '').trim() : '',
+    SpeakerEmail: sectionType === 'Session' ? String((payload && payload.speakerEmail) || '').trim() : '',
+    Type: String((payload && payload.type) || '').trim().toLowerCase(),
+    Text: String((payload && payload.text) || '').trim(),
+    Options: String((payload && payload.options) || '').trim(),
+    Required: !!(payload && payload.required),
+    Order: maxOrder + 10,
+    Active: true
+  }, 'QuestionId');
+  log_(ss, 'pulse', email, 'question_added', qid);
+  return { ok: true };
+}
+
+/** Admin action: edits an existing question's fields. QuestionId is not editable here - see this section's header comment on why. */
+function pulseAdminUpdateQuestion(questionId, payload) {
+  var ss = getKernelSs_();
+  var email = requireAdmin_(ss);
+  var sheet = getSheetOrThrow_(ss, SHEET_QUESTIONS);
+  var found = findRowByHeader_(sheet, 'QuestionId', questionId);
+  if (!found) return { ok: false, error: 'Question not found.' };
+
+  var badPayload = pulseValidateQuestionPayload_(payload);
+  if (badPayload) return { ok: false, error: badPayload };
+
+  var sectionType = (payload && String(payload.sectionType || '').trim().toLowerCase() === 'session') ? 'Session' : 'General';
+  setRowByHeader_(sheet, found.rowNumber, {
+    Section: String((payload && payload.section) || '').trim() || 'General',
+    SectionType: sectionType,
+    Speaker: sectionType === 'Session' ? String((payload && payload.speaker) || '').trim() : '',
+    SpeakerEmail: sectionType === 'Session' ? String((payload && payload.speakerEmail) || '').trim() : '',
+    Type: String((payload && payload.type) || '').trim().toLowerCase(),
+    Text: String((payload && payload.text) || '').trim(),
+    Options: String((payload && payload.options) || '').trim(),
+    Required: !!(payload && payload.required)
+  });
+  log_(ss, 'pulse', email, 'question_updated', questionId);
+  return { ok: true };
+}
+
+/** Admin action: hides or shows a question on the live form without touching its past answers - Pulse's own existing Active flag (see Questions.gs), just exposed here as a button. */
+function pulseAdminSetQuestionActive(questionId, active) {
+  var ss = getKernelSs_();
+  var email = requireAdmin_(ss);
+  var sheet = getSheetOrThrow_(ss, SHEET_QUESTIONS);
+  var found = findRowByHeader_(sheet, 'QuestionId', questionId);
+  if (!found) return { ok: false, error: 'Question not found.' };
+  setRowByHeader_(sheet, found.rowNumber, { Active: !!active });
+  log_(ss, 'pulse', email, active ? 'question_activated' : 'question_deactivated', questionId);
+  return { ok: true };
+}
+
+/**
+ * Admin action: removes a question entirely (stronger than deactivating
+ * above). Safe at any time - the Responses column it already built (if
+ * any) is never removed (see Setup.gs's ReadMe note: "added
+ * automatically... and never removed"), so past answers already
+ * collected under it are untouched.
+ */
+function pulseAdminDeleteQuestion(questionId) {
+  var ss = getKernelSs_();
+  var email = requireAdmin_(ss);
+  var sheet = getSheetOrThrow_(ss, SHEET_QUESTIONS);
+  var found = findRowByHeader_(sheet, 'QuestionId', questionId);
+  if (!found) return { ok: false, error: 'Question not found.' };
+  sheet.deleteRow(found.rowNumber);
+  log_(ss, 'pulse', email, 'question_deleted', questionId);
+  return { ok: true };
+}
+
+/** Admin action: moves one question up or down, by swapping its Order with the adjacent question's. A no-op, successfully, if already at that end. */
+function pulseAdminMoveQuestion(questionId, direction) {
+  var ss = getKernelSs_();
+  var email = requireAdmin_(ss);
+  var sheet = getSheetOrThrow_(ss, SHEET_QUESTIONS);
+  var rows = allRowsByHeader_(sheet, 'QuestionId').sort(function (a, b) {
+    return (Number(a.row.Order) || 0) - (Number(b.row.Order) || 0);
+  });
+  var idx = -1;
+  for (var i = 0; i < rows.length; i++) { if (rows[i].row.QuestionId === questionId) { idx = i; break; } }
+  if (idx === -1) return { ok: false, error: 'Question not found.' };
+  var swapWith = direction === 'up' ? idx - 1 : idx + 1;
+  if (swapWith < 0 || swapWith >= rows.length) return { ok: true };
+  var a = rows[idx], b = rows[swapWith];
+  var orderA = Number(a.row.Order) || 0, orderB = Number(b.row.Order) || 0;
+  setRowByHeader_(sheet, a.rowNumber, { Order: orderB });
+  setRowByHeader_(sheet, b.rowNumber, { Order: orderA });
+  log_(ss, 'pulse', email, 'question_reordered', questionId + ' <-> ' + b.row.QuestionId);
+  return { ok: true };
+}

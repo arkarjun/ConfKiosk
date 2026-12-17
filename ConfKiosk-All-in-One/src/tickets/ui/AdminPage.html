@@ -12,6 +12,7 @@
     <nav class="admin-sidebar">
       <button type="button" class="sidebar-link active" data-section="settings">Event settings</button>
       <button type="button" class="sidebar-link" data-section="types">Ticket types</button>
+      <button type="button" class="sidebar-link" data-section="questions">Questions</button>
       <button type="button" class="sidebar-link" data-section="coupons">Coupons</button>
       <button type="button" class="sidebar-link" data-section="registrations">Registrations</button>
       <button type="button" class="sidebar-link" data-section="checkinstaff">Check-in staff</button>
@@ -76,6 +77,47 @@
       <div class="field"><label>Price</label><input type="number" id="newTypePrice" min="0" value="0"></div>
       <button type="button" id="addTypeBtn" class="primary">Add ticket type</button>
       <div id="typesMessage" class="hint"></div>
+    </div>
+  </section>
+
+  <section id="section-questions" class="admin-section" hidden>
+    <div class="card">
+      <h2>Questions</h2>
+      <p class="hint">What a registrant is asked on the registration form. QuestionId becomes a real column on Registrations and cannot be changed once set - add a new question rather than renaming one people have already answered.</p>
+      <table id="questionsTable">
+        <thead><tr><th>Label</th><th>Type</th><th>Required</th><th>Validation</th><th>Options (dropdown only)</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Add a question</h3>
+      <div class="field"><label>QuestionId (short, no spaces, e.g. dietary)</label><input type="text" id="newQId"></div>
+      <div class="field"><label>Label (shown to registrants)</label><input type="text" id="newQLabel"></div>
+      <div class="field">
+        <label>Type</label>
+        <select id="newQType">
+          <option value="text">Text</option>
+          <option value="email">Email</option>
+          <option value="tel">Phone</option>
+          <option value="dropdown">Dropdown</option>
+          <option value="textarea">Paragraph</option>
+        </select>
+      </div>
+      <div class="field"><label>Options (dropdown only - one per line)</label><textarea id="newQOptions"></textarea></div>
+      <div class="field">
+        <label>Validation</label>
+        <select id="newQValidation">
+          <option value="">None</option>
+          <option value="nonempty">Must not be blank</option>
+          <option value="email">Email address</option>
+          <option value="numeric">Numbers only</option>
+          <option value="digits:10">Exactly 10 digits</option>
+          <option value="url">Web link</option>
+        </select>
+      </div>
+      <div class="field"><label><input type="checkbox" id="newQRequired"> Required</label></div>
+      <button type="button" id="addQuestionBtn" class="primary">Add question</button>
+      <div id="questionsMessage" class="hint"></div>
     </div>
   </section>
 
@@ -188,7 +230,7 @@
     var pendingQrDataUri = '';
 
     function showSection(name) {
-      ['settings', 'types', 'coupons', 'registrations', 'checkinstaff'].forEach(function (s) {
+      ['settings', 'types', 'questions', 'coupons', 'registrations', 'checkinstaff'].forEach(function (s) {
         document.getElementById('section-' + s).hidden = (s !== name);
       });
       document.querySelectorAll('.sidebar-link').forEach(function (b) {
@@ -389,6 +431,139 @@
           msg.className = 'hint error';
         })
         .ticketsAdminAddTicketType(id, name, price);
+    }
+
+    var QUESTION_TYPE_LABELS_ = { text: 'Text', email: 'Email', tel: 'Phone', dropdown: 'Dropdown', textarea: 'Paragraph' };
+    var QUESTION_VALIDATION_OPTIONS_ = [
+      ['', 'None'], ['nonempty', 'Must not be blank'], ['email', 'Email address'],
+      ['numeric', 'Numbers only'], ['digits:10', 'Exactly 10 digits'], ['url', 'Web link']
+    ];
+
+    function buildSelect(options, selectedValue) {
+      var select = document.createElement('select');
+      options.forEach(function (opt) {
+        var o = document.createElement('option');
+        o.value = opt[0]; o.textContent = opt[1];
+        if (opt[0] === selectedValue) o.selected = true;
+        select.appendChild(o);
+      });
+      return select;
+    }
+
+    function loadQuestions() {
+      google.script.run.withSuccessHandler(function (questions) {
+        var tbody = document.querySelector('#questionsTable tbody');
+        tbody.innerHTML = '';
+        questions.forEach(function (q, i) {
+          var tr = document.createElement('tr');
+
+          var labelCell = document.createElement('td');
+          var labelInput = document.createElement('input');
+          labelInput.type = 'text'; labelInput.value = q.label;
+          labelCell.appendChild(labelInput);
+
+          var typeCell = document.createElement('td');
+          var typeSelect = buildSelect([['text', 'Text'], ['email', 'Email'], ['tel', 'Phone'], ['dropdown', 'Dropdown'], ['textarea', 'Paragraph']], q.type);
+          typeCell.appendChild(typeSelect);
+
+          var requiredCell = document.createElement('td');
+          var requiredInput = document.createElement('input');
+          requiredInput.type = 'checkbox'; requiredInput.checked = q.required;
+          requiredCell.appendChild(requiredInput);
+
+          var validationCell = document.createElement('td');
+          var validationSelect = buildSelect(QUESTION_VALIDATION_OPTIONS_, q.validationRule);
+          validationCell.appendChild(validationSelect);
+
+          var optionsCell = document.createElement('td');
+          var optionsInput = document.createElement('input');
+          optionsInput.type = 'text'; optionsInput.value = q.options; optionsInput.placeholder = 'Option A | Option B';
+          optionsCell.appendChild(optionsInput);
+
+          var actionCell = document.createElement('td');
+
+          var saveBtn = document.createElement('button');
+          saveBtn.className = 'secondary'; saveBtn.textContent = 'Save';
+          saveBtn.onclick = function () {
+            saveBtn.disabled = true;
+            google.script.run
+              .withSuccessHandler(function (result) {
+                saveBtn.disabled = false;
+                if (!result.ok) alert(result.error);
+              })
+              .withFailureHandler(function (err) { saveBtn.disabled = false; alert(err.message); })
+              .ticketsAdminUpdateQuestion(q.questionId, {
+                label: labelInput.value, type: typeSelect.value, required: requiredInput.checked,
+                validationRule: validationSelect.value, options: optionsInput.value
+              });
+          };
+
+          var upBtn = document.createElement('button');
+          upBtn.className = 'secondary'; upBtn.textContent = '\u2191'; upBtn.disabled = (i === 0);
+          upBtn.onclick = function () {
+            google.script.run.withSuccessHandler(loadQuestions).withFailureHandler(function (err) { alert(err.message); })
+              .ticketsAdminMoveQuestion(q.questionId, 'up');
+          };
+
+          var downBtn = document.createElement('button');
+          downBtn.className = 'secondary'; downBtn.textContent = '\u2193'; downBtn.disabled = (i === questions.length - 1);
+          downBtn.onclick = function () {
+            google.script.run.withSuccessHandler(loadQuestions).withFailureHandler(function (err) { alert(err.message); })
+              .ticketsAdminMoveQuestion(q.questionId, 'down');
+          };
+
+          var deleteBtn = document.createElement('button');
+          deleteBtn.className = 'danger'; deleteBtn.textContent = 'Delete';
+          deleteBtn.onclick = function () {
+            if (!confirm('Delete "' + q.label + '"? Past registrations already collected under it are not affected - only new registrants stop being asked.')) return;
+            google.script.run
+              .withSuccessHandler(function (result) { if (!result.ok) alert(result.error); else loadQuestions(); })
+              .withFailureHandler(function (err) { alert(err.message); })
+              .ticketsAdminDeleteQuestion(q.questionId);
+          };
+
+          actionCell.appendChild(saveBtn); actionCell.appendChild(upBtn); actionCell.appendChild(downBtn); actionCell.appendChild(deleteBtn);
+          tr.appendChild(labelCell); tr.appendChild(typeCell); tr.appendChild(requiredCell); tr.appendChild(validationCell); tr.appendChild(optionsCell); tr.appendChild(actionCell);
+          tbody.appendChild(tr);
+        });
+      }).withFailureHandler(function (err) {
+        document.getElementById('questionsMessage').textContent = 'Could not load questions: ' + err.message;
+        document.getElementById('questionsMessage').className = 'hint error';
+      }).ticketsAdminListQuestions();
+    }
+
+    function addQuestion() {
+      var id = document.getElementById('newQId').value;
+      var label = document.getElementById('newQLabel').value;
+      var type = document.getElementById('newQType').value;
+      var optionsLines = document.getElementById('newQOptions').value.split('\n').map(function (s) { return s.trim(); }).filter(function (s) { return s; });
+      var validationRule = document.getElementById('newQValidation').value;
+      var required = document.getElementById('newQRequired').checked;
+      var msg = document.getElementById('questionsMessage');
+      google.script.run
+        .withSuccessHandler(function (result) {
+          if (result.ok) {
+            document.getElementById('newQId').value = '';
+            document.getElementById('newQLabel').value = '';
+            document.getElementById('newQOptions').value = '';
+            document.getElementById('newQValidation').value = '';
+            document.getElementById('newQRequired').checked = false;
+            msg.textContent = 'Added.';
+            msg.className = 'hint success';
+            loadQuestions();
+          } else {
+            msg.textContent = result.error;
+            msg.className = 'hint error';
+          }
+        })
+        .withFailureHandler(function (err) {
+          msg.textContent = 'Something went wrong: ' + err.message;
+          msg.className = 'hint error';
+        })
+        .ticketsAdminAddQuestion({
+          questionId: id, label: label, type: type, options: optionsLines.join(' | '),
+          validationRule: validationRule, required: required
+        });
     }
 
     function loadCheckinStaff() {
@@ -803,6 +978,7 @@
       });
 
       document.getElementById('addTypeBtn').addEventListener('click', addType);
+      document.getElementById('addQuestionBtn').addEventListener('click', addQuestion);
       document.getElementById('addCheckinStaffBtn').addEventListener('click', addCheckinStaffMember);
 
       document.getElementById('allRegSearch').addEventListener('input', applyRegistrationFilters);
@@ -810,6 +986,7 @@
 
       loadSettings();
       loadTypes();
+      loadQuestions();
       loadRegistrations();
       loadCheckinStaff();
       loadCoupons();

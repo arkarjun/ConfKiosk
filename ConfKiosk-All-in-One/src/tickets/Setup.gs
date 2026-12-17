@@ -11,6 +11,13 @@
  * owns all of that now (see ../../docs/ARCHITECTURE.md).
  */
 
+// Hoisted to module scope (2026-12-17) so QuestionBank.gs's admin "add
+// question" action can run the exact same reserved-name check this
+// function already runs at full-setup time, catching a bad QuestionId
+// the moment it is typed rather than only at the next setup run.
+var REGISTRATIONS_FIXED_HEADERS_ = ['RegistrationId', 'Timestamp', 'TicketTypeId', 'CouponCode', 'Price', 'Status', 'QRCode', 'CheckedIn', 'CheckedInAt', 'CheckedInBy', 'CheckInCode', 'PaymentRef', 'SenderId'];
+var RESERVED_HEADERS_ = REGISTRATIONS_FIXED_HEADERS_.concat(['Answers']);
+
 function ticketsSetup_(ss) {
   var ticketTypes = ensureSheet_(ss, SHEET_TICKET_TYPES, ['TicketTypeId', 'Name', 'Price', 'Active']);
   var questions = ensureSheet_(ss, SHEET_TICKETS_QUESTIONS, ['QuestionId', 'Label', 'Type', 'Required', 'ValidationRule', 'Options', 'Order']);
@@ -70,9 +77,6 @@ function ticketsSetup_(ss) {
   // its own column - keeping both would just be the same answer
   // twice. ticketsBackfillQuestionColumns_ below can spread an old
   // row's JSON into the new per-question columns, if wanted.
-  var REGISTRATIONS_FIXED_HEADERS_ = ['RegistrationId', 'Timestamp', 'TicketTypeId', 'CouponCode', 'Price', 'Status', 'QRCode', 'CheckedIn', 'CheckedInAt', 'CheckedInBy', 'CheckInCode', 'PaymentRef', 'SenderId'];
-  var RESERVED_HEADERS_ = REGISTRATIONS_FIXED_HEADERS_.concat(['Answers']);
-
   // A QuestionId becomes a literal Registrations column header (see
   // above), so a QuestionId that collides with one of Registrations'
   // own reserved names, or with the "Certificate: ..." or

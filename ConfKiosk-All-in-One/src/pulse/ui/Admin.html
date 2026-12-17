@@ -22,7 +22,12 @@
 </head>
 <body>
 <?!= kernelNavBar_('pulse'); ?>
-<main>
+<div class="admin-layout">
+  <nav class="admin-sidebar">
+    <button type="button" class="sidebar-link active" data-section="dashboard">Dashboard</button>
+    <button type="button" class="sidebar-link" data-section="questions">Questions</button>
+  </nav>
+  <main class="admin-main">
   <header>
     <div>
       <h1>Pulse admin</h1>
@@ -32,8 +37,9 @@
   </header>
   <div id="flash"></div>
 
-  <section class="card">
-    <h2>Feedback form</h2>
+  <section id="section-dashboard" class="admin-section">
+  <div class="card">
+    <h2>Feedback form</h2>    <h2>Feedback form</h2>
     <div class="stats">
       <div class="stat"><b id="formState">–</b><span>Form status</span></div>
       <div class="stat"><b id="responses">–</b><span>Responses</span></div>
@@ -45,10 +51,10 @@
       <span class="note" id="closeAt"></span>
     </div>
     <div id="qErrors"></div>
-  </section>
+  </div>
 
-  <section class="card">
-    <h2>Attendees</h2>
+  <div class="card">
+    <h2>Attendees</h2>    <h2>Attendees</h2>
     <p class="note" id="source" style="margin:0"></p>
     <div id="attendeeBody"></div>
     <details id="importBox" hidden>
@@ -62,10 +68,10 @@
       </div>
       <button id="importBtn" type="button">Import</button>
     </details>
-  </section>
+  </div>
 
-  <section class="card">
-    <h2>Email the feedback link</h2>
+  <div class="card">
+    <h2>Email the feedback link</h2>    <h2>Email the feedback link</h2>
     <div class="stats">
       <div class="stat"><b id="sent">–</b><span>Sent</span></div>
       <div class="stat"><b id="remaining">–</b><span>Not sent yet</span></div>
@@ -78,8 +84,51 @@
       <button id="batchBtn" type="button" class="primary">Send to remaining</button>
       <span class="note" id="batchNote"></span>
     </div>
+  </div>
   </section>
-</main>
+
+  <section id="section-questions" class="admin-section" hidden>
+  <div class="card">
+    <h2>Questions</h2>    <h2>Questions</h2>
+    <p class="note" style="margin:0 0 10px">What attendees are asked on the feedback form. QuestionId becomes a real column on Responses and cannot be changed once set - add a new question rather than renaming one people have already answered.</p>
+    <table>
+      <thead><tr><th>Section</th><th>Type</th><th>Text / Options</th><th>Required</th><th>Active</th><th></th></tr></thead>
+      <tbody id="questionsBody"></tbody>
+    </table>
+    <details style="margin-top:14px">
+      <summary>Add a question</summary>
+      <div class="grid">
+        <label class="f">QuestionId<input id="newQId" placeholder="e.g. venue_rating"></label>
+        <label class="f">Section<input id="newQSection" placeholder="e.g. Venue and logistics"></label>
+        <label class="f">Section type
+          <select id="newQSectionType"><option value="General">General</option><option value="Session">Session</option></select>
+        </label>
+        <label class="f">Speaker (session only)<input id="newQSpeaker"></label>
+      </div>
+      <div class="grid">
+        <label class="f">Type
+          <select id="newQType">
+            <option value="rating5">Rating 1 to 5</option>
+            <option value="nps">Score 0 to 10</option>
+            <option value="single">Pick one (from Options)</option>
+            <option value="multi">Pick any (from Options)</option>
+            <option value="short">Short text</option>
+            <option value="long">Long text</option>
+          </select>
+        </label>
+        <label class="f">Required
+          <select id="newQRequired"><option value="false">No</option><option value="true">Yes</option></select>
+        </label>
+      </div>
+      <label class="f">Question text<input id="newQText"></label>
+      <label class="f">Options (pick one/pick any only - one per line)<textarea id="newQOptions"></textarea></label>
+      <button id="addQuestionBtn" type="button" class="primary">Add question</button>
+    </details>
+  </div>
+  </section>
+
+  </main>
+</div>
 <?!= kernelFooter_(); ?>
 
 <script>
@@ -241,7 +290,98 @@
     }, btn, 'Sending…');
   });
 
+  function renderQuestions(list) {
+    var body = $('questionsBody'); body.innerHTML = '';
+    list.forEach(function (q, i) {
+      var sectionInput = el('input', { type: 'text', value: q.section });
+      var typeSelect = el('select', null, [
+        el('option', { value: 'rating5', text: 'Rating 1 to 5' }),
+        el('option', { value: 'nps', text: 'Score 0 to 10' }),
+        el('option', { value: 'single', text: 'Pick one' }),
+        el('option', { value: 'multi', text: 'Pick any' }),
+        el('option', { value: 'short', text: 'Short text' }),
+        el('option', { value: 'long', text: 'Long text' })
+      ]);
+      typeSelect.value = q.type;
+      var textInput = el('input', { type: 'text', value: q.text, style: 'min-width:220px' });
+      var optionsInput = el('input', { type: 'text', value: q.options, placeholder: 'A | B | C', style: 'margin-top:4px' });
+      var requiredInput = el('input', { type: 'checkbox' });
+      requiredInput.checked = q.required;
+
+      var saveBtn = el('button', { type: 'button', text: 'Save' });
+      saveBtn.addEventListener('click', function () {
+        call('pulseAdminUpdateQuestion', [q.questionId, {
+          section: sectionInput.value, sectionType: q.sectionType, speaker: q.speaker, speakerEmail: q.speakerEmail,
+          type: typeSelect.value, text: textInput.value, options: optionsInput.value, required: requiredInput.checked
+        }], function (r) { if (!r.ok) flash('error', r.error); else { flash('ok', 'Saved.'); loadQuestions(); } }, saveBtn);
+      });
+
+      var activeBtn = el('button', { type: 'button', text: q.active ? 'Deactivate' : 'Reactivate' });
+      activeBtn.addEventListener('click', function () {
+        call('pulseAdminSetQuestionActive', [q.questionId, !q.active], function (r) { if (!r.ok) flash('error', r.error); else loadQuestions(); }, activeBtn);
+      });
+
+      var upBtn = el('button', { type: 'button', text: '\u2191' }); upBtn.disabled = (i === 0);
+      upBtn.addEventListener('click', function () { call('pulseAdminMoveQuestion', [q.questionId, 'up'], function (r) { if (!r.ok) flash('error', r.error); else loadQuestions(); }); });
+
+      var downBtn = el('button', { type: 'button', text: '\u2193' }); downBtn.disabled = (i === list.length - 1);
+      downBtn.addEventListener('click', function () { call('pulseAdminMoveQuestion', [q.questionId, 'down'], function (r) { if (!r.ok) flash('error', r.error); else loadQuestions(); }); });
+
+      var deleteBtn = el('button', { type: 'button', class: 'danger', text: 'Delete' });
+      deleteBtn.addEventListener('click', function () {
+        if (!confirm('Delete "' + q.text + '"? Past responses already collected under it are not affected - only new responses stop asking.')) return;
+        call('pulseAdminDeleteQuestion', [q.questionId], function (r) { if (!r.ok) flash('error', r.error); else loadQuestions(); }, deleteBtn);
+      });
+
+      var sectionCell = el('td', null, [sectionInput]);
+      var typeCell = el('td', null, [typeSelect]);
+      var textCell = el('td', null, [textInput, el('div', null, [optionsInput])]);
+      var requiredCell = el('td', null, [requiredInput]);
+      var activeCell = el('td', null, [activeBtn]);
+      var actionCell = el('td', null, [saveBtn, upBtn, downBtn, deleteBtn]);
+      body.appendChild(el('tr', null, [sectionCell, typeCell, textCell, requiredCell, activeCell, actionCell]));
+    });
+  }
+
+  function loadQuestions() { call('pulseAdminListQuestions', [], renderQuestions); }
+
+  $('addQuestionBtn').addEventListener('click', function () {
+    var btn = $('addQuestionBtn');
+    var optionsLines = $('newQOptions').value.split('\n').map(function (s) { return s.trim(); }).filter(function (s) { return s; });
+    call('pulseAdminAddQuestion', [{
+      questionId: $('newQId').value.trim(),
+      section: $('newQSection').value.trim(),
+      sectionType: $('newQSectionType').value,
+      speaker: $('newQSpeaker').value.trim(),
+      speakerEmail: '',
+      type: $('newQType').value,
+      text: $('newQText').value.trim(),
+      options: optionsLines.join(' | '),
+      required: $('newQRequired').value === 'true'
+    }], function (r) {
+      if (!r.ok) { flash('error', r.error); return; }
+      $('newQId').value = ''; $('newQSection').value = ''; $('newQSpeaker').value = '';
+      $('newQText').value = ''; $('newQOptions').value = '';
+      flash('ok', 'Question added.');
+      loadQuestions();
+    }, btn, 'Adding\u2026');
+  });
+
+  function showSection(name) {
+    ['dashboard', 'questions'].forEach(function (s) {
+      $('section-' + s).hidden = (s !== name);
+    });
+    document.querySelectorAll('.sidebar-link').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.section === name);
+    });
+  }
+
+  document.querySelectorAll('.sidebar-link').forEach(function (b) {
+    b.addEventListener('click', function () { showSection(b.dataset.section); });
+  });
+
   reload();
+  loadQuestions();
 })();
 </script>
 </body>
