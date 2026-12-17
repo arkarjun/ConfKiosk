@@ -305,6 +305,46 @@ actually ends up differs.
   failure here cannot block the rest of setup. The legacy cell itself
   is left in the Sheet afterwards, unused, not deleted.
 
+## Gmail/MailApp daily quota and multi-admin failover (2026-12-17)
+
+Every email this project sends (Tickets confirmations, Certify
+certificates, Pulse feedback invites) goes through MailApp, and
+MailApp's daily sending quota belongs to whichever Google account is
+executing the script at that moment, not to this Sheet or to the
+Admins list. For a deployment set to "Execute as: Me", that is
+whoever created that particular deployment.
+
+If one admin's quota runs out partway through an event:
+
+- **Admin-triggered sends** (Pulse's "Send test"/"Send to remaining",
+  Certify's certificate batch, confirming a Tickets payment) can be
+  handed off today, with no code change: add a second admin as an
+  editor on the Apps Script project and as an editor on this Sheet,
+  have them create their own deployment ("Execute as: Me"), add them
+  to the Admins tab, and have them use their own Admin URL for
+  whichever send is blocked. That send then draws from their quota,
+  not the original admin's.
+- **Automatic sends** (a free ticket confirming itself instantly from
+  the public registration page) are not covered by the above - that
+  email always runs under whichever account owns the Public
+  deployment, since that is what the registrant is using. Failing
+  that over means re-pointing the Public URL at a deployment owned by
+  someone else, which is disruptive (it is the link already handed
+  out) and not something to do mid-event without good reason.
+
+Two trade-offs worth knowing before relying on this: emails will
+arrive from a different "from" address depending on which admin's
+quota handled them, and the simpler fix if an account's quota is just
+too small is usually to use a Google Workspace account instead of a
+free Gmail one - most paid tiers get a daily quota in the thousands
+rather than roughly a hundred.
+
+**Possible future feature**: automatic failover between admin
+accounts (detecting an exhausted quota and switching which deployment
+handles a send without a person doing it by hand) was discussed but
+not built - see the Claude Project's `combined-build-plan.md` for the
+fuller reasoning.
+
 ## Not ported (deliberately out of scope for this pass)
 
 - Razorpay payment-link creation - this was already unwired in the
