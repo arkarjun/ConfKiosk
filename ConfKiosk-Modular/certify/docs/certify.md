@@ -79,7 +79,24 @@ kernel.
   Arjun asked to reverify this decision before it's built; Certify
   still reads only its own `Participants` tab.
 
+## Used in production: State of the Map Kerala 2026 (2026-12-17)
+
+Certify was used to generate and send certificates for a real
+conference, State of the Map Kerala 2026 - the first real-world use of
+any module in this project, not a test deployment. This confirms the
+certificate-generation and sending path works end to end on a live
+event. It does not by itself confirm every feature below, though -
+Google Fonts rendering, Drive image handling, `insertCheckboxes`, and
+the two-deployment admin-identity setup may or may not have been
+exercised by that particular event's own certificate design and
+settings. See "Still unverified" below for what is still unconfirmed.
+
 ## Still unverified
+
+**Updated 2026-12-17**: the certificate-generation and send path
+itself is now confirmed working in production (see "Used in
+production" above). The caveats below are about what specifically has
+not been separately confirmed, not a blanket "nothing here has run".
 
 Certify v0.3.0 was already flagged as untested on real Apps Script
 (Google Fonts, Drive image handling, `insertCheckboxes`, two

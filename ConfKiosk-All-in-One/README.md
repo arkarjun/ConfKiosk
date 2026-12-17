@@ -48,17 +48,23 @@ deploy steps (the same as this project's, just with a fixed `?module=`).
 ## Status
 
 - **Kernel** - router, shared Config/Admins/Log/ReadMe tabs, tab
-  colours, admin and check-in authorisation - built. Not yet run on
+  colours, admin and check-in authorisation - built and running on
   real Apps Script.
-- **Certify** - ported. See [`docs/certify.md`](docs/certify.md).
-- **Pulse** - ported. See [`docs/pulse.md`](docs/pulse.md).
-- **Tickets** - ported, including moving check-in from Google sign-in
-  to the shared check-in PIN. See [`docs/tickets.md`](docs/tickets.md).
-- **Talks** - deprioritised for this pass.
+- **Certify** - ported and running on real Apps Script. Used in
+  production to generate and send certificates for State of the Map
+  Kerala 2026. See [`docs/certify.md`](docs/certify.md).
+- **Pulse** - ported and running on real Apps Script. See
+  [`docs/pulse.md`](docs/pulse.md).
+- **Tickets** - ported and running on real Apps Script, including
+  moving check-in from Google sign-in to a per-staff email+PIN pair.
+  See [`docs/tickets.md`](docs/tickets.md).
+- **Talks** - deprioritised for this pass, not started.
 
-Every module ported so far is untested on real Apps Script - the whole
-combined project needs its first live run (see "Deploy this" below)
-before anything here can be called working, not just built.
+Every module above has been deployed and exercised on a real Apps
+Script project at least once - see each module's own docs for what was
+found and fixed along the way, and the "Known limitation" note in
+`docs/ARCHITECTURE.md`'s "Admin identity" section for what this
+project does not cover.
 
 ## Deploy this
 

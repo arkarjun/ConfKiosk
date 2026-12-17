@@ -22,7 +22,12 @@ generated from it.
   than hand-maintained. Copy just one module from here if you don't
   need the rest - never hand-edit anything under a module's own
   folder there, or the edit is lost the next time someone re-derives
-  it.
+  it. Each module has its own separate guide: a full "Deploy this"
+  walkthrough in that module's own `README.md`
+  (`ConfKiosk-Modular/tickets/README.md`, `certify/README.md`,
+  `pulse/README.md`) and its own `docs/<module>.md` - read that
+  module's own guide, not this file, if you only want to run it on its
+  own.
 
 | Module | What it does | Status |
 |---|---|---|
@@ -40,6 +45,13 @@ Point it at [`docs/AGENT_SETUP.md`](./docs/AGENT_SETUP.md) and give it a
 shell (for `npm` and `clasp`) and a browser for the few steps that need
 clicking. It is a runbook written for an agent to follow directly, not
 prose for a person to interpret.
+
+## Feedback and bugs
+
+Found a bug, or have an idea for a feature? Please open an issue on
+this repository's GitHub page rather than getting in touch directly -
+it keeps a public record other users can search, add to, or pick up
+themselves.
 
 ## Credits
 

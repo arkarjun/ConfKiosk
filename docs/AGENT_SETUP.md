@@ -15,6 +15,20 @@ than skipping them silently.
 ## Before you start
 
 - Node.js and npm, for `npm install`/`npm test` and running `clasp`.
+  How to get these installed differs by platform, mentioned here since
+  this is the one genuinely OS-specific step in this file - every
+  command after this point (`npm`, `npx`, `clasp`, `git`) is the same
+  on every platform:
+  - **macOS**: `brew install node` (Homebrew), or the installer from
+    [nodejs.org](https://nodejs.org).
+  - **Linux**: your distribution's own package (`apt install nodejs
+    npm` on Debian/Ubuntu, `dnf install nodejs` on Fedora, etc.), or
+    [nodejs.org](https://nodejs.org)'s installer if your distribution's
+    version is too old.
+  - **Windows**: the installer from [nodejs.org](https://nodejs.org),
+    or `winget install OpenJS.NodeJS`. Run the commands in this file
+    from PowerShell or Command Prompt - no change to any command
+    itself is needed.
 - `@google/clasp` (`npm install -g @google/clasp`, or run it via `npx`).
 - The Google account that will own the Apps Script project and the event
   Sheet. `clasp login` opens a browser for that account's own OAuth
