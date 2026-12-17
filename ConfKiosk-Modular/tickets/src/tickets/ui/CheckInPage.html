@@ -45,8 +45,8 @@
     <? } ?>
 
     <div class="mode-tabs">
-      <button type="button" class="mode-tab active" data-mode="qr">Scan QR</button>
-      <button type="button" class="mode-tab" data-mode="code">Type code</button>
+      <button type="button" class="mode-tab" data-mode="qr">Scan QR</button>
+      <button type="button" class="mode-tab active" data-mode="code">Type code</button>
       <button type="button" class="mode-tab" data-mode="search">Search name/ID</button>
     </div>
 
@@ -110,7 +110,12 @@
       signedInEmailEl.textContent = email;
       loginCard.hidden = true;
       checkinCard.hidden = false;
-      showMode('qr');
+      // Defaults to "Type code" rather than "Scan QR" (2026-12-17) -
+      // camera scanning did not work reliably on a real phone during
+      // testing. Scan QR is still here as a tab staff can switch to
+      // and try, this just stops it opening the camera automatically
+      // for everyone until that is sorted out.
+      showMode('code');
     }
 
     function attemptLogin() {
