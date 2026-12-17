@@ -169,8 +169,15 @@ function resetConfKiosk_() {
 
   // A Spreadsheet can never have zero sheets, so hold a throwaway
   // placeholder tab open while every real tab is deleted, then let
-  // setupEverything() rebuild everything from scratch.
-  var placeholder = ss.insertSheet('__reset_placeholder__');
+  // setupEverything() rebuild everything from scratch. Reuse one left
+  // behind by an earlier run that threw partway through setupEverything()
+  // below, rather than always inserting a fresh one - insertSheet()
+  // throws on a duplicate sheet name, which otherwise made every run
+  // after a failed one fail immediately on this very line, before even
+  // reaching whatever actually went wrong the first time, and meant the
+  // admin had to delete the stray tab by hand in the Sheet before a
+  // retry could get anywhere (2026-12-17).
+  var placeholder = ss.getSheetByName('__reset_placeholder__') || ss.insertSheet('__reset_placeholder__');
   ss.getSheets().forEach(function (sheet) {
     if (sheet.getSheetId() !== placeholder.getSheetId()) ss.deleteSheet(sheet);
   });
