@@ -77,6 +77,40 @@ project.
   are kernel functions now (all in `SheetStore.gs`), and a module never
   redefines them.
 
+## What each module's Config controls
+
+A quick index of each module's own settings, not a full reference -
+each key's exact meaning is commented in that module's own
+`*Config.gs`/`CertTypes.gs`, and the admin page exposes most of them as
+fields rather than hand-edited Sheet cells:
+
+- **Kernel (shared by every module)**: `EventName`, `OrganiserName`,
+  `ReplyToEmail` - one copy, read by every module, not a per-module
+  duplicate (see "Tab and Config-key prefixing" above) - plus
+  `AdminDeploymentUrl`/`PublicDeploymentUrl`, so a denied visitor, or
+  the landing page's Check-in card, can always be pointed at the right
+  deployment.
+- **Tickets**: registration and payment wording (`EmailIntro`/
+  `EmailNote`), the Drive-backed payment QR image and its instructions,
+  `PaymentDelayHours`/`SupportEmail` for the manual-verification flow,
+  and the Single/Multi check-in mode with its list of event dates.
+  Ticket types, coupons, questions and check-in staff are each managed
+  from their own admin-page section and their own Sheet tab, not as
+  Config rows.
+- **Certify**: one certificate type's own settings (its template file,
+  image size, field positions, which fields appear, its own email
+  subject and body) are stored per certificate type, keyed by that
+  type's id, rather than as a flat list the way the other modules work
+  - that type's own admin-page section is the only place these are
+  edited. `PortalUrl` is Certify's one setting outside that per-type
+  set.
+- **Pulse**: the feedback form's own text (`FormTitle`/`FormIntro`/
+  `ThankYouMessage`), when it is open (`FormOpen`/`CloseAt`), where the
+  attendee list to email comes from (the local Attendees tab, or
+  another Sheet such as Tickets' Registrations, with an optional filter
+  column and value so only, for example, checked-in attendees get
+  emailed), and the invite email's subject, body and send-batch size.
+
 ## Admin identity
 
 Apps Script platform limit: with a deployment set to "Execute as: Me",
@@ -101,6 +135,19 @@ own docs already named; this project settles it:
   This is new ground - nothing in ConfKiosk has run on real Apps Script
   with this deployment setting before, so it needs verifying there
   before relying on it for a real event.
+
+**Known limitation: a Google account is the only option for admin
+access today.** Every admin action - creating ticket types, verifying
+payments, managing questions and certificates, sending Pulse's feedback
+invites - needs a Google account with edit access to the Sheet; there
+is no separate login system, and Apps Script's own identity model is
+the whole authentication layer this project has. This is a platform
+constraint, not a design choice made lightly, and no alternative (an
+email-and-password login of its own, say) has been built or is
+planned. Where the dependency could be dropped without losing
+anything, it has been: check-in desk staff need no Google account at
+all, only an email+PIN pair checked server-side (see "Check-in only"
+below) - the one role in this project not tied to a Google sign-in.
 - **Check-in only**: a per-staff email+PIN pair (Tickets'
   `CheckinStaff.gs`, a Sheet tab rather than a Script Property since
   2026-12-15 - see `docs/tickets.md`'s "Check-in staff: per-volunteer

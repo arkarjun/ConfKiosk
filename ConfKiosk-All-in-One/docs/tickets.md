@@ -345,6 +345,40 @@ handles a send without a person doing it by hand) was discussed but
 not built - see the Claude Project's `combined-build-plan.md` for the
 fuller reasoning.
 
+## Next priority: third-party payment gateway integration (2026-12-17)
+
+The manual payment-verification flow (QR code, payment reference,
+sender ID, admin confirms by hand - see "Tickets manual
+payment-verification flow" above) was always meant as the interim
+design. A real payment gateway such as Razorpay is now the next
+priority for Tickets, not just a forward-looking note in the "Not
+ported" section below.
+
+What that piece of work would involve, at a first look, not yet scoped
+in detail or built:
+
+- A Razorpay Payment Link (or Orders API) created at registration time,
+  in place of simply parking the row as Pending Payment with nothing
+  further to do.
+- A webhook endpoint (`doPost`, which this project has never needed
+  before - every module today only handles `doGet`) to receive
+  Razorpay's payment-confirmation callback, verify its signature, and
+  flip the registration straight to Confirmed without an admin checking
+  anything by hand.
+- A decision on what happens to the existing manual flow: kept as a
+  fallback (cash or bank-transfer payers, or if the gateway is down), or
+  retired once the gateway is live.
+- New `tickets.*` Config keys for the gateway's API key and secret.
+  Apps Script has no secrets-manager service, so these would sit in
+  Config like everything else, visible to any Sheet editor - worth
+  flagging as a trade-off before building, not something decided here.
+- Changes to `Payment.gs`, `Register.html`'s payment step, and the
+  Registrations `Status` values, broadly parallel to what the manual
+  flow already built, rather than a clean-sheet redesign.
+
+Not scoped or estimated beyond this list - a placeholder for the next
+build pass, not a spec.
+
 ## Not ported (deliberately out of scope for this pass)
 
 - Razorpay payment-link creation - this was already unwired in the
@@ -354,7 +388,8 @@ fuller reasoning.
   though: this project's own manual payment-verification flow (a QR
   code the registrant pays into, then a payment reference and sender ID
   for an admin to check against a bank/UPI statement) has replaced it,
-  rather than restoring Razorpay itself.
+  rather than restoring Razorpay itself. **Now the next priority** - see
+  "Next priority: third-party payment gateway integration" above.
 
 ## Still unverified
 
