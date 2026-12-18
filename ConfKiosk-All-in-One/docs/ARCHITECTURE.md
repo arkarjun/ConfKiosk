@@ -51,13 +51,14 @@ project.
   `Admins`, `Log`.
 - Every other tab a module owns is named `<Module>_<Thing>` or simply
   module-specific (e.g. Tickets' `Registrations`, `Coupons`,
-  `TicketTypes`, `Questions`; Certify's `Participants`,
-  `Certify_Issued`; Pulse's `Questions`, `Responses`, `Attendees`,
-  `Outbox`). Two modules sharing a tab name (Tickets' and Pulse's
-  `Questions`, for instance) is fine only once each module's own
-  `*Setup_` names its tabs distinctly - this is flagged per module as
-  it is ported in, since both existing `Questions` tabs have different
-  columns.
+  `TicketTypes`, `Questions`; Certify's `Participants` (a plain default
+  sheet since the 2026-12-18 recipient redesign, not special
+  infrastructure - see `docs/certify.md`); Pulse's `Questions`,
+  `Responses`, `Attendees`, `Outbox`). Two modules sharing a tab name
+  (Tickets' and Pulse's `Questions`, for instance) is fine only once
+  each module's own `*Setup_` names its tabs distinctly - this is
+  flagged per module as it is ported in, since both existing
+  `Questions` tabs have different columns.
 - Every Config key a module owns starts with `<module>.` (Certify
   already did this: `certify.*`). Kernel-level keys (`EventName`,
   `OrganiserName`, `ReplyToEmail`, `AdminDeploymentUrl`) have no prefix
@@ -98,20 +99,24 @@ fields rather than hand-edited Sheet cells:
   from their own admin-page section and their own Sheet tab, not as
   Config rows.
 - **Certify**: one certificate type's own settings (its template file,
-  image size, field positions, which fields appear, its own email
-  subject and body) are stored per certificate type, keyed by that
-  type's id, rather than as a flat list the way the other modules work
-  - that type's own admin-page section is the only place these are
-  edited. `PortalUrl` is Certify's one setting outside that per-type
-  set. Since the 2026-12-18 recipient redesign (see
-  `../docs/certify.md` "Certify recipient redesign"), a certificate
-  type made from then on may also carry `SourceSheet`/`NameColumn`/
-  `EmailColumn` - which sheet and which of its columns that type reads
-  its recipients from, frozen once at creation and never edited
-  afterwards (not exposed through the generic per-type patch mechanism
-  the other settings above use). A type with none of these three keys
-  is old-style, reading the fixed `Participants` tab exactly as every
-  certificate type did before that redesign.
+  image size, its field list, its own email subject and body) are
+  stored per certificate type, keyed by that type's id, rather than as
+  a flat list the way the other modules work - that type's own
+  admin-page section is the only place these are edited. `PortalUrl` is
+  Certify's one setting outside that per-type set. Since the
+  2026-12-18 recipient redesign (see `../docs/certify.md` "Certify
+  recipient redesign" and "Old-style Certify retired"), every
+  certificate type - there is only one model now, old-style having been
+  removed entirely - is frozen at creation with `SourceSheet` and
+  `EmailColumn` (both mandatory) and `NameColumn` (optional, for a
+  certificate with no personalisation at all), none of which are
+  exposed through the generic per-type patch mechanism the other
+  settings above use. The field list itself (which pieces of text
+  appear on the design, bound to a sheet column or a fixed "static"
+  value, each independently ticked and positioned) is a single `Fields`
+  Config key, a JSON array - see `../docs/certify.md` "Certify
+  field-list redesign" for its shape and `CertTypes.gs`'s
+  `normalizeCertField_`/`parseCertFields_` for the parsing.
 - **Pulse**: the feedback form's own text (`FormTitle`/`FormIntro`/
   `ThankYouMessage`), when it is open (`FormOpen`/`CloseAt`), where the
   attendee list to email comes from (the local Attendees tab, or
@@ -244,11 +249,12 @@ large enough to need a deliberate answer rather than an accident:
   Pulse both have one, with different columns), so those two become
   `Tickets_Questions` and `Pulse_Questions` specifically - not every
   tab, prefixed on principle. Certify's own `Certify_Issued` tab
-  predates this decision (it never collided with anything) and is kept
-  as-is when Certify is ported, rather than renamed to a bare `Issued`
-  purely for consistency - that would be churn for no reduction in
-  confusion, since it is already documented under that name in
-  the repo root's `docs/OVERVIEW.md` and Certify's own docs.
+  predated this decision (it never collided with anything) and was kept
+  as-is when Certify was first ported, rather than renamed to a bare
+  `Issued` purely for consistency; it was removed outright on
+  2026-12-18, along with the rest of old-style Certify, so the naming
+  question for it no longer applies - see `docs/certify.md` "Old-style
+  Certify retired".
 - **Colour**: `TabColor.gs` gives each module one consistent tab colour
   (`MODULE_TAB_COLORS_`), applied once by that module's own `*Setup_`
   via `applyModuleTabColors_(ss, '<module>', [...tab names...])`.

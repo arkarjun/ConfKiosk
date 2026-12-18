@@ -37,31 +37,28 @@ function saveCert_(ss, certId, patch) {
 
 /**
  * Add a certificate type: list it in certify.certs, give it defaults,
- * and set up wherever its recipients will live.
+ * and set up its own "crtfy_<id>" column on wherever its recipients
+ * will live.
  *
- * `source`, if given as { sourceSheet, nameColumn, emailColumn } (all
- * three non-blank), makes this a new-style type: its own chosen sheet
- * and Name/Email columns are frozen into Config forever (see
+ * `source` is required, as { sourceSheet, emailColumn, nameColumn }:
+ * sourceSheet and emailColumn must both be non-blank (certSourceToRaw_
+ * throws otherwise); nameColumn may be left blank for a certificate
+ * with no personalisation at all (e.g. a single thank-you card sent to
+ * everyone). This choice is frozen into Config forever - see
  * CertTypes.gs's certSourceToRaw_ for why there is no "edit source"
- * path), and it gets its own "crtfy_<id>" flag column on that sheet
- * (ensureNewStyleFlagColumn_, CertifyRecipients.gs) instead of the
- * original fixed-Participants-tab setup. Omit `source` (or leave any
- * of the three blank) for the original, unchanged old-style type:
- * a "certify.<id>" checkbox column on the Participants tab plus the
- * Certify_Issued bookkeeping tab, exactly as before this redesign -
- * every certificate type created before 2026-12-18 stays old-style
- * forever, with no forced migration (see docs/certify.md "Certify
- * recipient redesign").
+ * path: to point a type at a different sheet, create a new certificate
+ * type instead.
  *
  * Adding a label whose id already exists in the Sheet (for example one
- * removed earlier) simply brings it back with its old settings,
- * old-style/new-style split included - `source` is only ever applied
- * the first time an id is created, never on a restore. A label that
- * slugifies to an id already in the active list (two labels such as
- * "Team!" and "Team?" both becoming "team", or the same label typed
- * twice) gets a numeric suffix instead (team, team-2, team-3, ...) via
- * uniqueCertId_ - since 2026-12-15 this is silent rather than an error,
- * so adding a type never stops to ask the admin for a different name.
+ * removed earlier) simply brings it back with its old settings -
+ * `source` is only ever applied the first time an id is created, never
+ * on a restore (a restored type keeps whichever sheet/columns it was
+ * originally frozen with). A label that slugifies to an id already in
+ * the active list (two labels such as "Team!" and "Team?" both
+ * becoming "team", or the same label typed twice) gets a numeric suffix
+ * instead (team, team-2, team-3, ...) via uniqueCertId_ - since
+ * 2026-12-15 this is silent rather than an error, so adding a type
+ * never stops to ask the admin for a different name.
  */
 function addCert_(ss, label, source) {
   label = (label || '').toString().trim();
@@ -76,7 +73,7 @@ function addCert_(ss, label, source) {
     rows[certKey_(id, 'Label')] = label;
     rows[certKey_(id, 'ImageWidth')] = 1200;
     rows[certKey_(id, 'ImageHeight')] = 850;
-    rows[certKey_(id, 'FieldPositions')] = '[]';
+    rows[certKey_(id, 'Fields')] = '[]';
     rows[certKey_(id, 'EmailSubject')] = DEFAULT_EMAIL_SUBJECT_;
     rows[certKey_(id, 'EmailBody')] = DEFAULT_EMAIL_BODY_;
     var sourceRows = certSourceToRaw_(id, source);
@@ -84,17 +81,12 @@ function addCert_(ss, label, source) {
   }
   setConfigValues_(ss, rows);
   var cert = readCertConfig_(getConfigMap_(ss), id);
-  if (isNewStyleCert_(cert)) {
-    ensureNewStyleFlagColumn_(ss, cert);
-  } else {
-    ensureCertColumn_(ss, id);
-    getIssuedSheet_(ss);
-  }
+  ensureNewStyleFlagColumn_(ss, cert);
   return cert;
 }
 
 /** Take a certificate type out of the list. Its Config rows and its
- *  Participants column stay in the Sheet, so nothing is lost and adding
+ *  "crtfy_<id>" column stay in the Sheet, so nothing is lost and adding
  *  the same name again restores it. */
 function removeCert_(ss, certId) {
   var raw = getConfigMap_(ss);

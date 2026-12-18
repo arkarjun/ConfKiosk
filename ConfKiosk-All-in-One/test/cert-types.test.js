@@ -1,7 +1,7 @@
 /**
- * Tests for src/core/CertTypes.gs: certificate ids, Config keys, the
- * per-type settings and the Participants flag columns. All pure logic,
- * so no Apps Script is needed.
+ * Tests for src/certify/CertTypes.gs: certificate ids, Config keys, the
+ * per-type settings and the field-list model. All pure logic, so no
+ * Apps Script is needed.
  */
 const assert = require('assert');
 const T = require('../src/certify/CertTypes.gs');
@@ -21,9 +21,9 @@ module.exports = function run() {
   assert.strictEqual(T.uniqueCertId_('Talk', ['talk']), 'talk-2');
   assert.strictEqual(T.uniqueCertId_('Talk', ['talk', 'talk-2']), 'talk-3');
 
-  // ---- prefixed keys and columns ----
+  // ---- prefixed keys and the flag column ----
   assert.strictEqual(T.certKey_('volunteer', 'EmailBody'), 'certify.volunteer.EmailBody');
-  assert.strictEqual(T.certColumn_('volunteer'), 'certify.volunteer');
+  assert.strictEqual(T.newStyleFlagColumn_('volunteer'), 'crtfy_volunteer');
 
   // ---- the list of types ----
   const raw = { 'certify.certs': ' participation, talk ,Bad Id,talk,,volunteer' };
@@ -32,39 +32,84 @@ module.exports = function run() {
   // Sheets turns a lone "2026" into a number; it must still work as an id
   assert.deepStrictEqual(T.parseCertIds_({ 'certify.certs': 2026 }), ['2026']);
 
+  // ---- field-list entries (normalizeCertField_ / parseCertFields_) ----
+  // A used entry gets position and style defaults filled in.
+  const usedField = T.normalizeCertField_({ id: 'f1', kind: 'column', column: 'Name', used: true, x: 5 });
+  assert.strictEqual(usedField.x, 5);
+  assert.strictEqual(usedField.y, 0);
+  assert.strictEqual(usedField.fontSize, 32);
+  assert.strictEqual(usedField.color, '#1a1a1a');
+  assert.strictEqual(usedField.fontFamily, 'Inter');
+  assert.strictEqual(usedField.align, 'center');
+
+  // An unticked entry carries no position or style at all.
+  const unusedField = T.normalizeCertField_({ id: 'f2', kind: 'column', column: 'Email', used: false, x: 99 });
+  assert.strictEqual(unusedField.used, false);
+  assert.strictEqual(unusedField.x, undefined);
+  assert.strictEqual(unusedField.fontSize, undefined);
+
+  // A static field keeps its text instead of a column.
+  const staticField = T.normalizeCertField_({ id: 'f3', kind: 'static', text: 'Thank you', used: true });
+  assert.strictEqual(staticField.kind, T.CERT_FIELD_KIND_STATIC_);
+  assert.strictEqual(staticField.text, 'Thank you');
+  assert.strictEqual(staticField.column, undefined);
+
+  // An unknown/missing kind defaults to "column".
+  assert.strictEqual(T.normalizeCertField_({ id: 'f4', column: 'X' }).kind, T.CERT_FIELD_KIND_COLUMN_);
+
+  // An entry with no id is dropped by parseCertFields_, not kept with a
+  // blank id - it could never be positioned or re-ticked reliably.
+  assert.strictEqual(T.normalizeCertField_({ column: 'X' }).id, '');
+  assert.deepStrictEqual(T.parseCertFields_(JSON.stringify([
+    { id: 'f1', kind: 'column', column: 'Name', used: true, x: 10, y: 20 },
+    { column: 'NoId' },
+    { id: 'f2', kind: 'static', text: 'Fixed', used: false }
+  ])).map((f) => f.id), ['f1', 'f2']);
+  assert.deepStrictEqual(T.parseCertFields_('{oops'), []);
+  assert.deepStrictEqual(T.parseCertFields_(undefined), []);
+
   // ---- one type's settings, with defaults ----
   const bare = T.readCertConfig_({}, 'talk');
   assert.strictEqual(bare.id, 'talk');
   assert.strictEqual(bare.label, 'talk');
   assert.strictEqual(bare.imageWidth, 1200);
   assert.strictEqual(bare.imageHeight, 850);
-  assert.deepStrictEqual(bare.fieldPositions, []);
-  assert.strictEqual(bare.selectedFields, null);
+  assert.deepStrictEqual(bare.fields, []);
   assert.strictEqual(bare.emailSubject, T.DEFAULT_EMAIL_SUBJECT_);
   assert.strictEqual(bare.emailBody, T.DEFAULT_EMAIL_BODY_);
+  assert.strictEqual(bare.sourceSheet, '');
+  assert.strictEqual(bare.nameColumn, '');
+  assert.strictEqual(bare.emailColumn, '');
+  // There is only one model now - no isNewStyle distinction any more.
+  assert.strictEqual(bare.isNewStyle, undefined);
 
   const full = T.readCertConfig_({
     'certify.talk.Label': 'Talk',
     'certify.talk.TemplateFileId': 'abc123',
     'certify.talk.ImageWidth': 2000,
     'certify.talk.ImageHeight': '1400',
-    'certify.talk.FieldPositions': '[{"field":"Name","x":10,"y":20}]',
-    'certify.talk.SelectedFields': '["Name","Talk Title"]',
+    'certify.talk.Fields': '[{"id":"f1","kind":"column","column":"Name","used":true,"x":10,"y":20}]',
     'certify.talk.EmailSubject': 'Thanks for speaking',
-    'certify.talk.EmailBody': 'Hi {{Name}}'
+    'certify.talk.EmailBody': 'Hi {{Name}}',
+    'certify.talk.SourceSheet': 'Speakers',
+    'certify.talk.NameColumn': 'Full Name',
+    'certify.talk.EmailColumn': 'Email'
   }, 'talk');
   assert.strictEqual(full.label, 'Talk');
   assert.strictEqual(full.templateFileId, 'abc123');
   assert.strictEqual(full.imageWidth, 2000);
   assert.strictEqual(full.imageHeight, 1400);
-  assert.deepStrictEqual(full.fieldPositions, [{ field: 'Name', x: 10, y: 20 }]);
-  assert.deepStrictEqual(full.selectedFields, ['Name', 'Talk Title']);
+  assert.strictEqual(full.fields.length, 1);
+  assert.strictEqual(full.fields[0].column, 'Name');
+  assert.strictEqual(full.fields[0].x, 10);
   assert.strictEqual(full.emailSubject, 'Thanks for speaking');
+  assert.strictEqual(full.sourceSheet, 'Speakers');
+  assert.strictEqual(full.nameColumn, 'Full Name');
+  assert.strictEqual(full.emailColumn, 'Email');
 
-  // Broken JSON falls back rather than throwing
-  const broken = T.readCertConfig_({ 'certify.talk.FieldPositions': '{oops', 'certify.talk.SelectedFields': 'nope' }, 'talk');
-  assert.deepStrictEqual(broken.fieldPositions, []);
-  assert.strictEqual(broken.selectedFields, null);
+  // Broken JSON falls back to [] rather than throwing
+  const broken = T.readCertConfig_({ 'certify.talk.Fields': '{oops' }, 'talk');
+  assert.deepStrictEqual(broken.fields, []);
 
   // Two types never read each other's settings
   const two = { 'certify.a.EmailBody': 'A body', 'certify.b.EmailBody': 'B body' };
@@ -78,45 +123,38 @@ module.exports = function run() {
   assert.strictEqual(s.emailFromName, '');
   assert.strictEqual(s.replyToEmail, '');
 
-  // ---- saving: only known fields, lists stored as JSON, keys prefixed ----
+  // ---- saving: only known fields, the field list stored as JSON, keys prefixed ----
   const rows = T.certPatchToRaw_('talk', {
     label: 'Talk',
-    fieldPositions: [{ field: 'Name' }],
-    selectedFields: ['Name'],
+    fields: [{ id: 'f1', kind: 'column', column: 'Name', used: false }],
     emailBody: 'Hi',
     evil: 'ignored',
     imageWidth: 100
   });
   assert.deepStrictEqual(rows, {
     'certify.talk.Label': 'Talk',
-    'certify.talk.FieldPositions': '[{"field":"Name"}]',
-    'certify.talk.SelectedFields': '["Name"]',
+    'certify.talk.Fields': '[{"id":"f1","kind":"column","column":"Name","used":false}]',
     'certify.talk.EmailBody': 'Hi',
     'certify.talk.ImageWidth': 100
   });
-  assert.deepStrictEqual(T.certPatchToRaw_('talk', { selectedFields: null }), { 'certify.talk.SelectedFields': '' });
+  assert.deepStrictEqual(T.certPatchToRaw_('talk', { fields: null }), { 'certify.talk.Fields': '' });
   assert.deepStrictEqual(T.certPatchToRaw_('talk', {}), {});
   assert.deepStrictEqual(
     T.settingsPatchToRaw_({ portalUrl: 'u', emailFromName: 'n', other: 'x' }),
     { 'certify.PortalUrl': 'u', OrganiserName: 'n' }
   );
 
-  // ---- the per-type checkbox ----
-  assert.strictEqual(T.isTruthyFlag_(true), true);
-  assert.strictEqual(T.isTruthyFlag_('TRUE'), true);
-  assert.strictEqual(T.isTruthyFlag_(' yes '), true);
-  [false, '', null, undefined, 'FALSE', 'no', 0, 'maybe'].forEach((v) => {
-    assert.strictEqual(T.isTruthyFlag_(v), false, JSON.stringify(v) + ' should not issue a certificate');
-  });
+  // certPatchToRaw_ (the generic, admin-editable patch) must never be
+  // able to touch the frozen source keys, even if asked to.
+  assert.deepStrictEqual(
+    T.certPatchToRaw_('volunteer', { sourceSheet: 'Other', label: 'Volunteer' }),
+    { 'certify.volunteer.Label': 'Volunteer' }
+  );
 
-  // ---- who is due what ----
-  const headerMap = { Name: 0, Email: 1, Code: 2, 'certify.participation': 3, 'certify.talk': 4, 'Certify.Volunteer': 5 };
-  const ids = ['participation', 'talk', 'volunteer', 'missing'];
-  assert.strictEqual(T.findCol_(headerMap, 'certify.volunteer'), 5); // case-insensitive
-  assert.strictEqual(T.findCol_(headerMap, 'certify.nope'), undefined);
-  assert.deepStrictEqual(T.dueCertIds_(['A', 'a@x', 'C1', true, false, true], headerMap, ids), ['participation', 'volunteer']);
-  assert.deepStrictEqual(T.dueCertIds_(['A', 'a@x', 'C1', '', '', ''], headerMap, ids), []);
-  assert.deepStrictEqual(T.dueCertIds_(['A', 'a@x', 'C1', 'TRUE', 'TRUE', 'TRUE'], headerMap, ['talk']), ['talk']);
+  // ---- column lookup ----
+  const headerMap = { Name: 0, Email: 1, 'Work Email': 2 };
+  assert.strictEqual(T.findCol_(headerMap, 'email'), 1); // case-insensitive
+  assert.strictEqual(T.findCol_(headerMap, 'nope'), undefined);
 
   // ---- the emailed link ----
   assert.strictEqual(
@@ -128,10 +166,8 @@ module.exports = function run() {
     'https://x/exec?a=1&cert=talk&email=a%40x.org&code=AB12CD&event=ev%201'
   );
 
-  // ---- new-style source-sheet redesign (2026-12-18) ----
-  assert.strictEqual(T.newStyleFlagColumn_('volunteer'), 'crtfy_volunteer');
-
-  // Freezing a source: all three or nothing.
+  // ---- freezing a source at creation (2026-12-18 retirement: sourceSheet
+  // and emailColumn are mandatory; nameColumn is optional) ----
   assert.deepStrictEqual(
     T.certSourceToRaw_('volunteer', { sourceSheet: 'Registrations', nameColumn: 'Name', emailColumn: 'Email' }),
     {
@@ -140,35 +176,26 @@ module.exports = function run() {
       'certify.volunteer.EmailColumn': 'Email'
     }
   );
-  assert.deepStrictEqual(T.certSourceToRaw_('volunteer', { sourceSheet: 'Registrations' }), {});
-  assert.deepStrictEqual(T.certSourceToRaw_('volunteer', {}), {});
-  assert.deepStrictEqual(T.certSourceToRaw_('volunteer', null), {});
-  // Blank/whitespace-only values don't count as given either.
+  // nameColumn may be blank - no personalisation at all.
   assert.deepStrictEqual(
-    T.certSourceToRaw_('volunteer', { sourceSheet: ' ', nameColumn: 'Name', emailColumn: 'Email' }),
-    {}
+    T.certSourceToRaw_('volunteer', { sourceSheet: 'Registrations', emailColumn: 'Email' }),
+    {
+      'certify.volunteer.SourceSheet': 'Registrations',
+      'certify.volunteer.NameColumn': '',
+      'certify.volunteer.EmailColumn': 'Email'
+    }
   );
-
-  // readCertConfig_ tells old-style and new-style types apart.
-  const oldStyle = T.readCertConfig_({}, 'talk');
-  assert.strictEqual(oldStyle.sourceSheet, '');
-  assert.strictEqual(T.isNewStyleCert_(oldStyle), false);
-  const newStyle = T.readCertConfig_({
-    'certify.volunteer.SourceSheet': 'Registrations',
-    'certify.volunteer.NameColumn': 'Full Name',
-    'certify.volunteer.EmailColumn': 'Email'
-  }, 'volunteer');
-  assert.strictEqual(newStyle.sourceSheet, 'Registrations');
-  assert.strictEqual(newStyle.nameColumn, 'Full Name');
-  assert.strictEqual(newStyle.emailColumn, 'Email');
-  assert.strictEqual(T.isNewStyleCert_(newStyle), true);
-  assert.strictEqual(T.isNewStyleCert_(null), false);
-
-  // certPatchToRaw_ (the generic, admin-editable patch) must never be
-  // able to touch the frozen source keys, even if asked to.
-  assert.deepStrictEqual(
-    T.certPatchToRaw_('volunteer', { sourceSheet: 'Other', label: 'Volunteer' }),
-    { 'certify.volunteer.Label': 'Volunteer' }
+  // sourceSheet and emailColumn are both required - throws rather than
+  // silently returning {} now that there is no "classic, no source"
+  // fallback to drop into.
+  assert.throws(() => T.certSourceToRaw_('volunteer', { sourceSheet: 'Registrations' }), /Email column/);
+  assert.throws(() => T.certSourceToRaw_('volunteer', { emailColumn: 'Email' }), /input sheet/);
+  assert.throws(() => T.certSourceToRaw_('volunteer', {}), /input sheet/);
+  assert.throws(() => T.certSourceToRaw_('volunteer', null), /input sheet/);
+  // Blank/whitespace-only values don't count as given either.
+  assert.throws(
+    () => T.certSourceToRaw_('volunteer', { sourceSheet: ' ', nameColumn: 'Name', emailColumn: 'Email' }),
+    /input sheet/
   );
 
   // ---- the crtfy_<id> cell's lifecycle, as plain text ----

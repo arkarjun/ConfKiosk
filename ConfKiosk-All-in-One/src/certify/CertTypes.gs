@@ -1,6 +1,6 @@
 /**
- * CertTypes.gs - certificate types, their Config keys and their
- * Participants columns.
+ * CertTypes.gs - certificate types, their Config keys and the
+ * data-driven field list each one carries.
  *
  * Pure logic with no Apps Script calls, so it is unit-tested under Node
  * (see test/cert-types.test.js).
@@ -8,23 +8,27 @@
  * A certificate type (Participation, Talk, Volunteer and so on) has:
  *   - an id, a short lower-case word such as "volunteer"
  *   - Config keys:  certify.<id>.Label, .TemplateFileId, .ImageWidth,
- *                   .ImageHeight, .FieldPositions, .SelectedFields,
- *                   .EmailSubject, .EmailBody
- *   - EITHER an old-style type, with a Participants column headed
- *     certify.<id>  holding TRUE to issue that certificate to that
- *     person (FALSE or empty means do not issue) -
- *   - OR a new-style type (2026-12-18, see docs/certify.md "Certify
- *     recipient redesign"), with three more Config keys chosen once at
- *     creation and never changed afterwards - .SourceSheet, .NameColumn,
- *     .EmailColumn - naming whichever sheet and Name/Email columns an
- *     admin picked for that type. A new-style type owns its own
- *     "crtfy_<id>" column on that sheet (see CertifyRecipients.gs),
- *     whose single cell carries its whole lifecycle as plain text:
- *     False (don't send) -> True (send, pending) -> a generated code
- *     (sent) -> "Downloaded - <code>" (downloaded). isNewStyleCert_
- *     below tells the two apart; every existing certificate type made
- *     before this redesign has no SourceSheet, so stays old-style,
- *     unchanged, forever.
+ *                   .ImageHeight, .Fields, .EmailSubject, .EmailBody
+ *   - three more Config keys chosen once at creation and never changed
+ *     afterwards - .SourceSheet, .NameColumn, .EmailColumn - naming
+ *     whichever sheet and Name/Email columns an admin picked for that
+ *     type. SourceSheet and EmailColumn are mandatory; NameColumn is
+ *     optional (left blank for a certificate with no personalisation at
+ *     all, e.g. a single thank-you card sent to everyone).
+ *   - its own "crtfy_<id>" column on that sheet (see
+ *     CertifyRecipients.gs), whose single cell carries its whole
+ *     lifecycle as plain text: False (don't send) -> True (send,
+ *     pending) -> a generated code (sent) -> "Downloaded - <code>"
+ *     (downloaded).
+ *   - a Fields list (.Fields, JSON): every field an admin has added for
+ *     this certificate's design, each either bound to a sheet column or
+ *     a fixed static text, independently ticked for use on the design
+ *     canvas and independently positioned there (see parseCertFields_
+ *     below and docs/certify.md "Certify field-list redesign"). The
+ *     same column may be added more than once, each as its own
+ *     independent entry with its own position - useful when one value
+ *     (a person's name, say) needs to appear in more than one place on
+ *     the certificate.
  * The list of types is the Config key  certify.certs  (comma separated).
  * Event-wide settings: eventName, emailFromName and replyToEmail are
  * the kernel's own shared, unprefixed EventName/OrganiserName/
@@ -35,6 +39,14 @@
  * kernel equivalent (see docs/ARCHITECTURE.md "Tab and Config-key
  * prefixing" for the fuller history - this replaces an earlier choice
  * to keep all four as Certify's own, independently-editable rows).
+ *
+ * There used to be an older, "old-style" certificate model (one shared
+ * Participants tab, a certify.<id> checkbox column, a shared Code
+ * column and a separate Certify_Issued bookkeeping tab) alongside this
+ * one. It was retired entirely on 2026-12-18, since nothing was still
+ * relying on it - see docs/certify.md "Certify recipient redesign" and
+ * "Old-style Certify retired" for the full history. Every certificate
+ * type, without exception, now works the way this file describes.
  */
 
 var CERT_PREFIX_ = 'certify.';
@@ -53,25 +65,36 @@ var CERT_PATCH_KEYS_ = {
   templateFileId: 'TemplateFileId',
   imageWidth: 'ImageWidth',
   imageHeight: 'ImageHeight',
-  fieldPositions: 'FieldPositions',
-  selectedFields: 'SelectedFields',
+  fields: 'Fields',
   emailSubject: 'EmailSubject',
   emailBody: 'EmailBody'
 };
 
-// The three source-mapping keys a new-style type is frozen with at
-// creation. Deliberately NOT part of CERT_PATCH_KEYS_: saveCert_ must
-// never be able to change these after the fact (see addCert_ in
-// CertConfig.gs, the only place that writes them).
+// The Config fields stored as JSON text rather than a plain value.
+var CERT_JSON_PATCH_FIELDS_ = { fields: true };
+
+// The three source-mapping keys a type is frozen with at creation.
+// Deliberately NOT part of CERT_PATCH_KEYS_: saveCert_ must never be
+// able to change these after the fact (see addCert_ in CertConfig.gs,
+// the only place that writes them).
 var CERT_SOURCE_KEYS_ = {
   sourceSheet: 'SourceSheet',
   nameColumn: 'NameColumn',
   emailColumn: 'EmailColumn'
 };
 
-// The text a new-style certificate cell carries once downloaded, with
-// the generated code appended - see parseCertCellState_ below.
+// The text a certificate cell carries once downloaded, with the
+// generated code appended - see parseCertCellState_ below.
 var CERTIFY_DOWNLOADED_PREFIX_ = 'Downloaded - ';
+
+// A field-list entry's two kinds: bound to a sheet column, or a fixed
+// static text the same for every certificate of this type.
+var CERT_FIELD_KIND_COLUMN_ = 'column';
+var CERT_FIELD_KIND_STATIC_ = 'static';
+
+// Style defaults filled in for a field entry missing any of these -
+// keeps an older or hand-edited Fields cell from leaving a gap.
+var CERT_FIELD_STYLE_DEFAULTS_ = { fontSize: 32, color: '#1a1a1a', fontFamily: 'Inter', align: 'center' };
 
 // eventName/emailFromName/replyToEmail map to the kernel's own
 // unprefixed Config rows (no certify. prefix); portalUrl has no
@@ -111,11 +134,10 @@ function uniqueCertId_(label, existingIds) {
 }
 
 function certKey_(id, name) { return CERT_PREFIX_ + id + '.' + name; }
-function certColumn_(id) { return CERT_PREFIX_ + id; }
 
-/** A new-style type's own flag column header, on whichever sheet it
- *  was pointed at - never "certify.<id>" (that naming stays old-style
- *  only), so the two schemes can never collide even on the same sheet. */
+/** This certificate type's own flag column header, on whichever sheet
+ *  it was pointed at - found and written by header text only, never by
+ *  position, so it can sit on another module's sheet without clashing. */
 function newStyleFlagColumn_(id) { return 'crtfy_' + id; }
 
 /**
@@ -180,51 +202,83 @@ function readSettings_(raw) {
   return out;
 }
 
+/**
+ * One field-list entry's defaults filled in, tolerant of a hand-edited
+ * or otherwise incomplete Config cell: `kind` defaults to "column" (a
+ * blank/unknown kind is read as a plain column field), `id` is dropped
+ * entirely if missing (parseCertFields_ below then discards the whole
+ * entry, since a field with no stable id cannot be positioned or
+ * re-ticked reliably). Position/style fields are only kept, with gaps
+ * filled from CERT_FIELD_STYLE_DEFAULTS_, while the entry is ticked
+ * (`used: true`) - an unticked entry carries no position, so re-ticking
+ * it is deliberately treated as placing a brand new field (see
+ * docs/certify.md "Certify field-list redesign").
+ */
+function normalizeCertField_(raw) {
+  raw = raw || {};
+  var kind = raw.kind === CERT_FIELD_KIND_STATIC_ ? CERT_FIELD_KIND_STATIC_ : CERT_FIELD_KIND_COLUMN_;
+  var entry = {
+    id: raw.id === undefined || raw.id === null ? '' : raw.id.toString(),
+    kind: kind,
+    used: !!raw.used
+  };
+  if (kind === CERT_FIELD_KIND_STATIC_) {
+    entry.text = raw.text === undefined || raw.text === null ? '' : raw.text.toString();
+  } else {
+    entry.column = raw.column === undefined || raw.column === null ? '' : raw.column.toString();
+  }
+  if (entry.used) {
+    entry.x = Number(raw.x) || 0;
+    entry.y = Number(raw.y) || 0;
+    Object.keys(CERT_FIELD_STYLE_DEFAULTS_).forEach(function (k) {
+      entry[k] = raw[k] === undefined || raw[k] === '' ? CERT_FIELD_STYLE_DEFAULTS_[k] : raw[k];
+    });
+  }
+  return entry;
+}
+
+/** The Fields Config cell -> an array of normalised field entries, []
+ *  if missing, unparsable, or every entry lacked a usable id. */
+function parseCertFields_(value) {
+  var arr = parseJsonArray_(value);
+  if (!arr) return [];
+  return arr.map(normalizeCertField_).filter(function (f) { return f.id; });
+}
+
 /** One certificate type's settings from the raw Config map, with defaults. */
 function readCertConfig_(raw, id) {
   function g(name) { return rawText_(raw, certKey_(id, name)); }
-  var sourceSheet = g('SourceSheet');
   return {
     id: id,
     label: g('Label') || id,
     templateFileId: g('TemplateFileId'),
     imageWidth: Number(g('ImageWidth')) || 1200,
     imageHeight: Number(g('ImageHeight')) || 850,
-    fieldPositions: parseJsonArray_(g('FieldPositions')) || [],
-    // null means "never chosen": the Admin panel then falls back to the
-    // fields that already have positions, or every non-system column.
-    selectedFields: parseJsonArray_(g('SelectedFields')),
+    fields: parseCertFields_(g('Fields')),
     emailSubject: g('EmailSubject') || DEFAULT_EMAIL_SUBJECT_,
     emailBody: g('EmailBody') || DEFAULT_EMAIL_BODY_,
     // Frozen at creation, never patched - see CERT_SOURCE_KEYS_ above.
-    // sourceSheet is '' for every old-style type (the Participants tab,
-    // via the original fixed-column model, is implied instead).
-    sourceSheet: sourceSheet,
+    sourceSheet: g('SourceSheet'),
     nameColumn: g('NameColumn'),
-    emailColumn: g('EmailColumn'),
-    isNewStyle: !!sourceSheet
+    emailColumn: g('EmailColumn')
   };
 }
 
-/** True if this certificate type uses the new per-type source-sheet
- *  model (its own chosen sheet, Name/Email columns and "crtfy_<id>"
- *  flag column) rather than the original fixed Participants tab. */
-function isNewStyleCert_(cert) {
-  return !!(cert && cert.isNewStyle);
-}
-
-/** Config rows for freezing a new-style type's source at creation -
- *  {} (old-style, nothing written) unless sourceSheet, nameColumn and
- *  emailColumn are all given and non-blank. Never used after creation:
- *  there is deliberately no way to repoint an existing type's source -
- *  see docs/certify.md "Certify recipient redesign" for why (it is the
+/** Config rows for freezing a type's source at creation - throws unless
+ *  sourceSheet and emailColumn are both given and non-blank (nameColumn
+ *  is optional: leave it blank for a certificate with no
+ *  personalisation at all). Never used after creation: there is
+ *  deliberately no way to repoint an existing type's source - see
+ *  docs/certify.md "Certify recipient redesign" for why (it is the
  *  agreed fix for the orphaned-column risk of a sheet changing under
  *  an already-issued certificate type). */
 function certSourceToRaw_(id, source) {
   var sheet = ((source && source.sourceSheet) || '').toString().trim();
   var nameCol = ((source && source.nameColumn) || '').toString().trim();
   var emailCol = ((source && source.emailColumn) || '').toString().trim();
-  if (!sheet || !nameCol || !emailCol) return {};
+  if (!sheet || !emailCol) {
+    throw new Error('Choose an input sheet and its Email column before creating a certificate type.');
+  }
   var out = {};
   out[certKey_(id, CERT_SOURCE_KEYS_.sourceSheet)] = sheet;
   out[certKey_(id, CERT_SOURCE_KEYS_.nameColumn)] = nameCol;
@@ -233,14 +287,14 @@ function certSourceToRaw_(id, source) {
 }
 
 /** Turn an admin's changes to one certificate type into Config rows
- *  { 'certify.<id>.Key': value }. Only known fields are accepted, and the
- *  two list fields are stored as JSON text. */
+ *  { 'certify.<id>.Key': value }. Only known fields are accepted, and
+ *  the Fields list is stored as JSON text. */
 function certPatchToRaw_(id, patch) {
   var out = {};
   Object.keys(CERT_PATCH_KEYS_).forEach(function (field) {
     if (!patch || patch[field] === undefined) return;
     var value = patch[field];
-    if (field === 'fieldPositions' || field === 'selectedFields') {
+    if (CERT_JSON_PATCH_FIELDS_[field]) {
       value = value === null ? '' : JSON.stringify(value);
     }
     out[certKey_(id, CERT_PATCH_KEYS_[field])] = value;
@@ -262,14 +316,6 @@ function settingsPatchToRaw_(patch) {
   return out;
 }
 
-/** Cell value -> is this certificate issued? TRUE (or the text "true" or
- *  "yes") issues it; FALSE and empty do not. */
-function isTruthyFlag_(value) {
-  if (value === true) return true;
-  var s = (value === undefined || value === null ? '' : value.toString()).trim().toLowerCase();
-  return s === 'true' || s === 'yes';
-}
-
 /** Case-insensitive column lookup in a header map ({header: index}).
  *  Returns the column index, or undefined when there is no such header. */
 function findCol_(headerMap, name) {
@@ -282,19 +328,18 @@ function findCol_(headerMap, name) {
 }
 
 /**
- * Reads a new-style "crtfy_<id>" cell's whole lifecycle from its one
- * plain-text value: { state: 'false' | 'true' | 'sent' | 'downloaded',
- * code: null or the generated code }. False/True are matched
- * case-insensitively and whitespace-trimmed (an admin typing "true" or
- * " TRUE " both work), since those two are the only states a person
- * ever hand-types; blank is treated the same as False. "Downloaded -
- * <code>" and a bare code are matched exactly, since both are always
- * written by Certify itself, never hand-typed. Anything that is not
- * blank, not a True/False spelling and does not start with the
- * "Downloaded - " prefix is read as a bare generated code (state
- * "sent") - this is deliberate: it is what every code value looks
- * like once isTruthyFlag_'s pending "True" has been replaced by
- * certifySendCertificateEmails_.
+ * Reads a "crtfy_<id>" cell's whole lifecycle from its one plain-text
+ * value: { state: 'false' | 'true' | 'sent' | 'downloaded', code: null
+ * or the generated code }. False/True are matched case-insensitively
+ * and whitespace-trimmed (an admin typing "true" or " TRUE " both
+ * work), since those two are the only states a person ever hand-types;
+ * blank is treated the same as False. "Downloaded - <code>" and a bare
+ * code are matched exactly, since both are always written by Certify
+ * itself, never hand-typed. Anything that is not blank, not a
+ * True/False spelling and does not start with the "Downloaded - "
+ * prefix is read as a bare generated code (state "sent") - this is
+ * deliberate: it is what every code value looks like once a pending
+ * "True" has been replaced by certifySendCertificateEmails_.
  */
 function parseCertCellState_(raw) {
   var trimmed = (raw === undefined || raw === null ? '' : raw.toString()).trim();
@@ -309,14 +354,6 @@ function parseCertCellState_(raw) {
 
 /** The text a "crtfy_<id>" cell is rewritten to on first download. */
 function certCellForDownloaded_(code) { return CERTIFY_DOWNLOADED_PREFIX_ + code; }
-
-/** Which of `certIds` this participant row is due, by their flag columns. */
-function dueCertIds_(rowArray, headerMap, certIds) {
-  return certIds.filter(function (id) {
-    var col = findCol_(headerMap, certColumn_(id));
-    return col !== undefined && isTruthyFlag_(rowArray[col]);
-  });
-}
 
 /** The personal link emailed to a participant. */
 function buildPortalLink_(baseUrl, certId, email, code, eventId) {
@@ -334,22 +371,22 @@ if (typeof module !== 'undefined') {
     DEFAULT_EMAIL_SUBJECT_: DEFAULT_EMAIL_SUBJECT_,
     DEFAULT_EMAIL_BODY_: DEFAULT_EMAIL_BODY_,
     CERTIFY_DOWNLOADED_PREFIX_: CERTIFY_DOWNLOADED_PREFIX_,
+    CERT_FIELD_KIND_COLUMN_: CERT_FIELD_KIND_COLUMN_,
+    CERT_FIELD_KIND_STATIC_: CERT_FIELD_KIND_STATIC_,
     isValidCertId_: isValidCertId_,
     slugifyCertId_: slugifyCertId_,
     uniqueCertId_: uniqueCertId_,
     certKey_: certKey_,
-    certColumn_: certColumn_,
     newStyleFlagColumn_: newStyleFlagColumn_,
     parseCertIds_: parseCertIds_,
     readSettings_: readSettings_,
+    normalizeCertField_: normalizeCertField_,
+    parseCertFields_: parseCertFields_,
     readCertConfig_: readCertConfig_,
     certPatchToRaw_: certPatchToRaw_,
     certSourceToRaw_: certSourceToRaw_,
-    isNewStyleCert_: isNewStyleCert_,
     settingsPatchToRaw_: settingsPatchToRaw_,
-    isTruthyFlag_: isTruthyFlag_,
     findCol_: findCol_,
-    dueCertIds_: dueCertIds_,
     parseCertCellState_: parseCertCellState_,
     certCellForDownloaded_: certCellForDownloaded_,
     buildPortalLink_: buildPortalLink_

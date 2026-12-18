@@ -1,27 +1,34 @@
 /**
- * CertifyRecipients.gs - reads and writes a new-style certificate
- * type's recipients directly on whichever sheet it was frozen to at
- * creation (see CertTypes.gs's CERT_SOURCE_KEYS_/certSourceToRaw_),
- * rather than the original fixed Participants tab (see
- * Participants.gs, which still serves every old-style certificate
- * type exactly as before - this file changes nothing about it).
+ * CertifyRecipients.gs - reads and writes a certificate type's
+ * recipients directly on whichever sheet it was frozen to at creation
+ * (see CertTypes.gs's CERT_SOURCE_KEYS_/certSourceToRaw_).
  *
- * A new-style type owns one column on that sheet, headed "crtfy_<id>"
- * (see newStyleFlagColumn_ in CertTypes.gs), found and written by
- * header text only, never by position - so it can sit on another
- * module's own sheet (e.g. Tickets' Registrations) without needing to
- * know or care what else is on it. The cell carries the type's whole
- * lifecycle as plain text (see parseCertCellState_ in CertTypes.gs):
+ * A certificate type owns one column on that sheet, headed
+ * "crtfy_<id>" (see newStyleFlagColumn_ in CertTypes.gs), found and
+ * written by header text only, never by position - so it can sit on
+ * another module's own sheet (e.g. Tickets' Registrations) without
+ * needing to know or care what else is on it. The cell carries the
+ * type's whole lifecycle as plain text (see parseCertCellState_ in
+ * CertTypes.gs):
  *   False -> True -> <generated code> -> "Downloaded - <code>"
  * Manually overwriting that cell at any stage is a documented known
  * limitation, not guarded against here - the same trust model this
  * project already applies to Status, CheckedIn and check-in PINs (see
- * docs/certify.md "Certify recipient redesign").
+ * docs/certify.md).
  *
- * There is deliberately no separate Certify_Issued-style bookkeeping
- * tab for new-style types: send/download events are logged through
- * the kernel's shared log_() instead (see certifySendCertificateEmails_
- * in Email.gs and markDownloaded_ in Render.gs).
+ * There is deliberately no separate bookkeeping tab for recording sends
+ * and downloads: those events are logged through the kernel's shared
+ * log_() instead (see certifySendCertificateEmails_ in Email.gs and
+ * markDownloaded_ in Render.gs). An older design kept a dedicated
+ * Certify_Issued tab for this; it was retired on 2026-12-18 along with
+ * the rest of that older model - see docs/certify.md "Old-style
+ * Certify retired".
+ *
+ * Every function here still carries its original "NewStyle" naming
+ * from when this was one of two coexisting models - left as-is
+ * (renaming eight-plus call sites across this module for a purely
+ * cosmetic reason was judged not worth the churn) even though there is
+ * now only one model.
  */
 
 function newStyleSheet_(ss, cert) {
@@ -41,19 +48,14 @@ function ensureNewStyleFlagColumn_(ss, cert) {
 }
 
 /**
- * Rows for the Admin panel, for one new-style certificate type - the
- * same shape listParticipants_ (Participants.gs) returns for an
- * old-style one, so the Admin panel's recipients table can render
- * either kind the same way:
+ * Rows for the Admin panel, for one certificate type:
  *   _issue         true once this row is pending, sent or downloaded
- *                  (i.e. the cell is not False) - renders the same as
- *                  listParticipants_'s own "ticked" flag
+ *                  (i.e. the cell is not False)
  *   _emailStatus   "Sent" or "Pending"
  *   _downloaded    true/false
- * There is no _sentDate here - no separate Issued tab to read a
- * timestamp from for a new-style type (see this file's header
- * comment: that history now lives in the shared Log tab instead) -
- * the admin panel shows a blank for it.
+ * There is no _sentDate here - that history lives in the shared Log
+ * tab instead (see this file's header comment) - the admin panel shows
+ * a blank for it.
  */
 function listNewStyleParticipants_(ss, cert) {
   var sheet = newStyleSheet_(ss, cert);
@@ -85,11 +87,10 @@ function listNewStyleParticipants_(ss, cert) {
   return rows;
 }
 
-/** Sets many rows' flag cell to True/False in one write - the
- *  new-style equivalent of setCertFlags_ (Participants.gs). Writing
- *  False over an already-sent or already-downloaded cell is allowed,
- *  the same documented known limitation as any other hand-edit (see
- *  this file's header comment). */
+/** Sets many rows' flag cell to True/False in one write. Writing False
+ *  over an already-sent or already-downloaded cell is allowed, the
+ *  same documented known limitation as any other hand-edit (see this
+ *  file's header comment). */
 function setNewStyleFlags_(ss, cert, rowIndexes, value) {
   var sheet = newStyleSheet_(ss, cert);
   var map = getHeaderMap_(sheet);
@@ -103,13 +104,12 @@ function setNewStyleFlags_(ss, cert, rowIndexes, value) {
 
 /**
  * Finds the row on this type's own sheet whose mapped Email column
- * matches `email` and whose "crtfy_<id>" cell's code matches `code` -
- * the new-style equivalent of findParticipantByEmailCode_
- * (Participants.gs), returning the same { rowNum, row, map, sheet }
- * shape so buildFieldValueLookup_ (Fields.gs) works unchanged on
- * either kind. A code is only ever matched once the cell has actually
- * reached the "sent" or "downloaded" state (parseCertCellState_) - a
- * cell still at True or False has no code yet to match against.
+ * matches `email` and whose "crtfy_<id>" cell's code matches `code`,
+ * returning { rowNum, row, map, sheet } so buildFieldValueLookup_
+ * (Fields.gs) can use it directly. A code is only ever matched once
+ * the cell has actually reached the "sent" or "downloaded" state
+ * (parseCertCellState_) - a cell still at True or False has no code
+ * yet to match against.
  */
 function findNewStyleRecipientByEmailCode_(ss, cert, email, code) {
   var sheet = newStyleSheet_(ss, cert);
@@ -134,11 +134,11 @@ function findNewStyleRecipientByEmailCode_(ss, cert, email, code) {
 
 /** Every code already issued by this certificate type, uppercase, as
  *  a { CODE: true } set for generateUniqueCode_'s collision check -
- *  scoped to this type's own column only (new-style codes are per
- *  type, not shared globally - see this file's header comment). Call
- *  once per batch run, then reserve each newly generated code in the
- *  same set (used[code] = true) before generating the next, so two
- *  rows in one run can never collide even before either is written. */
+ *  scoped to this type's own column only (codes are per type, not
+ *  shared globally - see this file's header comment). Call once per
+ *  batch run, then reserve each newly generated code in the same set
+ *  (used[code] = true) before generating the next, so two rows in one
+ *  run can never collide even before either is written. */
 function newStyleUsedCodes_(ss, cert) {
   var sheet = newStyleSheet_(ss, cert);
   var map = getHeaderMap_(sheet);
@@ -159,12 +159,12 @@ function newStyleUsedCodes_(ss, cert) {
  * Writes an already-generated code into one row's "crtfy_<id>" cell -
  * the True -> <code> ("sent") transition. Called only after that
  * row's email has actually been sent (see
- * certifySendNewStyleCertificateEmails_, Email.gs): the code itself
- * should be generated with generateUniqueCode_(used) *before* sending
- * (reserving it in `used` so a later row in the same run cannot pick
- * the same one), with this write happening only on a successful send
- * - if sending fails, nothing is written here and the cell is left at
- * True, so the row is safe to retry on the next run.
+ * certifySendCertificateEmails_, Email.gs): the code itself should be
+ * generated with generateUniqueCode_(used) *before* sending (reserving
+ * it in `used` so a later row in the same run cannot pick the same
+ * one), with this write happening only on a successful send - if
+ * sending fails, nothing is written here and the cell is left at True,
+ * so the row is safe to retry on the next run.
  */
 function writeNewStyleCode_(ss, cert, rowNum, code) {
   var sheet = newStyleSheet_(ss, cert);
@@ -176,8 +176,7 @@ function writeNewStyleCode_(ss, cert, rowNum, code) {
 
 /** Rewrites a row's "crtfy_<id>" cell from its code to "Downloaded -
  *  <code>" on first confirmed download - a no-op (returns false) if
- *  already downloaded or not yet sent, mirroring recordDownload_'s
- *  first-download-only behaviour (Issued.gs, old-style only). */
+ *  already downloaded or not yet sent. */
 function markNewStyleDownloaded_(ss, cert, rowNum) {
   var sheet = newStyleSheet_(ss, cert);
   var map = getHeaderMap_(sheet);

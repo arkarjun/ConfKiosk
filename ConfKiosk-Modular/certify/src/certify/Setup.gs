@@ -6,18 +6,14 @@
  */
 
 function certifySetup_(ss) {
-  ensureSheet_(ss, SHEET_PARTICIPANTS, REQUIRED_PARTICIPANT_HEADERS);
-  getIssuedSheet_(ss); // creates Certify_Issued with its header row if missing
-
-  applyModuleTabColors_(ss, 'certify', [SHEET_PARTICIPANTS, SHEET_ISSUED]);
+  ensureSheet_(ss, SHEET_PARTICIPANTS, ['Name', 'Email']);
+  applyModuleTabColors_(ss, 'certify', [SHEET_PARTICIPANTS]);
 }
 
 function certifyReadmeRows_() {
   return [
-    ['Participants', '', 'Certify\'s own list of people, independent of any other module (see the project\'s docs/OVERVIEW.md on why Certify keeps its own tab rather than reading Tickets\' directly, for now). Name, Email and Code are required; add any other column you like (Designation, Team, Hours...) - every column becomes a {{Placeholder}} in certificate emails and a positionable field on the certificate itself.'],
-    ['Participants', 'Code', 'A unique access code per person. Generate these from the Admin panel once your list is in.'],
-    ['Participants', 'certify.<id>', 'One checkbox column per certificate type (added automatically when you create a type from the Admin panel). TRUE issues that certificate to that row.'],
-    ['Certify_Issued', '', 'One row per certificate type and person: whether it has been emailed and downloaded. Do not hand-edit - a person with no row here simply has not been emailed or downloaded anything yet.'],
+    ['Participants', '', 'A plain default sheet, offered first in the "Add certificate type" wizard - add Name and Email columns (plus whatever else your certificate needs), or point a certificate type at a different sheet entirely.'],
+    ['<your chosen sheet>', 'crtfy_<id>', 'One column per certificate type, added automatically to whichever sheet you pointed it at when you created it. Its one cell carries that person\'s whole status as plain text: False (not sending), True (send, pending), the generated code (sent), or "Downloaded - <code>" (downloaded). Do not hand-edit unless you know what you are doing - see docs/certify.md.'],
     ['Config', 'certify.*', 'Certificate types and event-wide certificate settings (sender name, reply-to, the Participant Portal URL). Manage these from the Admin panel rather than editing the Sheet directly.']
   ];
 }

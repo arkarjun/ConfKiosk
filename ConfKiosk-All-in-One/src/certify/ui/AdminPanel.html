@@ -31,17 +31,29 @@
     .tablewrap { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
     .badge { display: inline-block; background: var(--accent-soft); color: var(--accent); font-size: 11px; padding: 2px 8px; border-radius: 999px; margin-left: 6px; }
 
-    /* ---- 1. Column picker ---- */
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
-    .chip {
-      display: inline-flex; align-items: center; gap: 6px;
-      border: 1px solid var(--line); border-radius: 999px;
-      padding: 5px 12px 5px 9px; font-size: 13px; cursor: pointer; background: var(--card);
+    /* ---- 1. Field list ---- */
+    .fieldentries { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+    .fieldentry {
+      display: flex; align-items: center; gap: 10px;
+      border: 1px solid var(--line); border-radius: 8px;
+      padding: 8px 10px; background: var(--card);
     }
-    .chip input { margin: 0; }
-    .chip.on { border-color: var(--accent); background: var(--accent-soft); }
-    .chip.system { opacity: 0.55; cursor: default; background: var(--bg); }
-    .chip .tag { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .fieldentry-tick { display: flex; align-items: center; margin: 0; }
+    .fieldentry-label { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    .fieldentry-name { font-weight: 500; }
+    .tag {
+      font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em;
+      border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px;
+    }
+    .fieldentry-remove {
+      border: 1px solid var(--line); background: var(--card); color: var(--muted);
+      width: 26px; height: 26px; line-height: 1; padding: 0; border-radius: 6px; font-size: 15px;
+    }
+    .fieldentry-remove:hover { background: var(--bg); color: var(--error); border-color: var(--error); }
+    .addfieldform {
+      border: 1px dashed var(--line); border-radius: 8px; padding: 12px; margin: 10px 0;
+      background: var(--bg);
+    }
 
     /* ---- 2. Designer: parameters left, sample right ---- */
     .designer { display: grid; grid-template-columns: 320px 1fr; gap: 20px; margin-top: 14px; align-items: start; }
@@ -143,30 +155,22 @@
     </div>
     <div id="addTypeWizard" class="placeholder-box" style="display:none; margin-top:10px;">
       <h3 style="margin-top:0;">Where should "<span id="addTypeLabel"></span>" get its recipients from?</h3>
-      <div class="field">
-        <label><input type="radio" name="addTypeSource" id="addTypeSourceClassic" checked> The classic Participants tab (one shared list for every certificate type, same as before)</label>
+      <div class="hint" style="margin-top:0;">
+        If this needs fresh data, paste it into a sheet tab before continuing, then press "Refresh sheet list".
+        This choice is frozen once the type is created - to point it at a different sheet later, add a new certificate type instead.
       </div>
       <div class="field">
-        <label><input type="radio" name="addTypeSource" id="addTypeSourceOther"> A different sheet</label>
+        <label>Input sheet</label>
+        <select id="addTypeSheet"></select>
+        <button type="button" id="addTypeRefreshSheetsBtn" class="secondary" style="margin-top:6px;">Refresh sheet list</button>
       </div>
-      <div id="addTypeSheetFields" style="display:none; margin-left:22px;">
-        <div class="hint" style="margin-top:0;">
-          If this needs fresh data, paste it into the Participants tab or a new sheet tab before continuing, then press "Refresh sheet list".
-          This choice is frozen once the type is created - to point it at a different sheet later, add a new certificate type instead.
-        </div>
-        <div class="field">
-          <label>Input sheet</label>
-          <select id="addTypeSheet"></select>
-          <button type="button" id="addTypeRefreshSheetsBtn" class="secondary" style="margin-top:6px;">Refresh sheet list</button>
-        </div>
-        <div class="field">
-          <label>Which column is the Name?</label>
-          <select id="addTypeNameCol"></select>
-        </div>
-        <div class="field">
-          <label>Which column is the Email?</label>
-          <select id="addTypeEmailCol"></select>
-        </div>
+      <div class="field">
+        <label>Which column is the Name? (optional - leave as "(none)" for a certificate with no personalisation)</label>
+        <select id="addTypeNameCol"></select>
+      </div>
+      <div class="field">
+        <label>Which column is the Email?</label>
+        <select id="addTypeEmailCol"></select>
       </div>
       <div class="row" style="margin-top:10px;">
         <button id="addTypeConfirmBtn">Create certificate type</button>
@@ -186,20 +190,41 @@
       <button id="removeTypeBtn" class="danger">Remove this type</button>
     </div>
 
-    <!-- ===================== 1. Choose certificate fields ===================== -->
+    <!-- ===================== 1. Fields ===================== -->
     <div class="card">
-      <h2>1. Choose the fields for this certificate</h2>
+      <h2>1. Fields for this certificate</h2>
       <div class="hint" style="margin-top:0;">
-        These are the column headers in your <b id="fieldsSheetName">Participants</b> tab. Tick the ones that should be printed on the certificate.
-        Greyed-out columns are reserved for the tool's own bookkeeping. Added a column to the sheet? Press <b>Reload headers</b>.
+        Add each piece of text that should appear on the certificate, one at a time: either a column from your
+        <b id="fieldsSheetName">Participants</b> sheet, or a Static Field whose text is fixed and the same for
+        everyone. A column can be added more than once if the same value needs to appear in two places.
+        Tick a field to place it on the design below; untick it to take it off the design without losing it from
+        this list - a retick asks for a fresh position. This list only controls the design canvas; the email body
+        is a separate template below, in step 3.
       </div>
-      <div id="chips" class="chips"></div>
-      <div id="noFieldsHint" class="hint" style="display:none; color:var(--error);">
-        No usable columns found in the Participants tab yet. Add at least one column such as "Name" first.
+      <div id="fieldEntries" class="fieldentries"></div>
+      <div id="noFieldsHint" class="hint" style="display:none;">
+        No fields added yet. Press <b>Add new field</b> below to add your first one.
       </div>
+
+      <div id="addFieldForm" class="addfieldform" style="display:none;">
+        <div class="field">
+          <label>Field</label>
+          <select id="addFieldKind"></select>
+        </div>
+        <div class="field" id="addFieldStaticWrap" style="display:none;">
+          <label>Fixed text (shown on every certificate of this type)</label>
+          <input type="text" id="addFieldStaticText" maxlength="200" placeholder="e.g. Thank you for attending">
+        </div>
+        <div class="row">
+          <button id="addFieldConfirmBtn">Add</button>
+          <button id="addFieldCancelBtn" class="secondary">Cancel</button>
+        </div>
+      </div>
+
       <div class="row" style="margin-top:10px;">
-        <button id="reloadHeadersBtn" class="secondary">Reload headers</button>
-        <button id="saveFieldsBtn">Save field selection</button>
+        <button id="reloadHeadersBtn" class="secondary">Reload columns</button>
+        <button id="addFieldBtn" class="secondary">Add new field</button>
+        <button id="saveFieldsBtn">Save fields</button>
         <span class="hint" id="fieldCount" style="margin:0;"></span>
       </div>
       <div class="status-msg" id="fieldsStatus"></div>
@@ -214,7 +239,7 @@
       </div>
 
       <div id="designPlaceholder" class="placeholder-box">
-        Choose at least one field in step 1 and upload a background image to start designing.
+        Tick at least one field in step 1 and upload a background image to start designing.
       </div>
 
       <div class="designer" id="designer" style="display:none;">
@@ -266,7 +291,7 @@
             <img id="posImg" alt="Certificate background">
             <div id="markers"></div>
           </div>
-          <div class="hint">Each field shows its column header as sample text, in the style you chose. Positions save at full image resolution.</div>
+          <div class="hint">Each field shows its own label as sample text, in the style you chose. Positions save at full image resolution.</div>
         </div>
       </div>
       <div class="status-msg" id="designStatusTop"></div>
@@ -303,11 +328,10 @@
       </div>
       <div class="row" style="margin-bottom:12px;">
         <button id="refreshBtn" class="secondary">Refresh from Sheet</button>
-        <button id="generateCodesBtn">Generate codes for all</button>
         <button id="sendEmailsBtn">Send emails (ticked people)</button>
       </div>
-      <div class="hint" id="newStyleCodeHint" style="display:none; margin-top:0;">
-        This certificate type generates each person's code itself, the moment their email is sent - there is no separate "Generate codes" step.
+      <div class="hint" style="margin-top:0;">
+        Each certificate type generates a person's code itself, the moment their email is sent - there is no separate "Generate codes" step.
       </div>
       <div class="status-msg" id="participantsStatus"></div>
       <div class="tablewrap">
@@ -335,13 +359,15 @@
     ];
     var DEFAULT_STYLE = { fontSize: 32, color: '#1a1a1a', fontFamily: 'Inter', align: 'center' };
 
-    // Participants columns that are never shown as data in the recipients table.
+    // Columns that are never shown as data in the recipients table - left
+    // over from an older design; harmless to keep since a plain sheet
+    // column rarely collides with one of these names.
     var HIDDEN_COLUMNS = { rowIndex: 1, SendEmail: 1, EmailStatus: 1, SentDate: 1, Downloaded: 1, FirstDownloadDate: 1 };
 
     var state = {
       settings: {},
       certs: [],              // certificate type configs, in list order
-      headers: [],            // [{name, system}] of the Participants tab
+      headers: [],            // [{name, system}] of the current type's own chosen sheet
       work: {},               // certId -> working copy of that type (see initWork)
       currentId: null,
       participants: []        // rows for the current type
@@ -351,22 +377,14 @@
     function W() { return state.work[state.currentId]; }
 
     function initWork(cfg) {
-      var usable = usableHeaders();
-      var saved = Array.isArray(cfg.selectedFields) ? cfg.selectedFields : null;
-      var positions = {};
-      (cfg.fieldPositions || []).forEach(function (f) { positions[f.field] = f; });
-      // Initial selection: what the admin saved; else fields that already
-      // have positions; else every usable column.
-      if (!saved || saved.length === 0) {
-        var positioned = (cfg.fieldPositions || []).map(function (f) { return f.field; });
-        saved = positioned.length ? positioned : usable;
-      }
-      var selected = usable.filter(function (f) { return saved.indexOf(f) !== -1; });
       return {
         cfg: cfg,
-        selectedFields: selected,
-        activeField: selected[0] || null,
-        positions: positions,
+        fields: (cfg.fields || []).map(function (f) {
+          var copy = {};
+          Object.keys(f).forEach(function (k) { copy[k] = f[k]; });
+          return copy;
+        }),
+        activeFieldId: null,
         newFileId: cfg.templateFileId || null,
         imgW: cfg.imageWidth || 1200,
         imgH: cfg.imageHeight || 850,
@@ -408,6 +426,30 @@
       return '#' + [m[1], m[2], m[3]].map(function (n) { return ('0' + parseInt(n, 10).toString(16)).slice(-2); }).join('');
     }
 
+    // A client-side id for a new field entry - never sent to, or trusted
+    // from, anywhere but this browser tab, so a simple time+random string
+    // is enough (see normalizeCertField_, CertTypes.gs, which just keeps
+    // whatever id it is given).
+    function genFieldId() {
+      return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    }
+
+    function fieldById(id) {
+      var w = W();
+      return w && w.fields.filter(function (f) { return f.id === id; })[0];
+    }
+
+    // The label shown for one field entry, in the step-1 list, the
+    // design step's own field list, and as its sample text on the canvas.
+    function fieldLabel(f) {
+      if (f.kind === 'static') {
+        var t = (f.text || '').toString();
+        if (t.length > 28) t = t.slice(0, 28) + '…';
+        return 'Static: "' + t + '"';
+      }
+      return f.column;
+    }
+
     function showSection(name) {
       ['settings', 'types'].forEach(function (s) {
         document.getElementById('section-' + s).hidden = (s !== name);
@@ -429,8 +471,6 @@
       document.getElementById('addTypeBtn').addEventListener('click', addType);
       document.getElementById('newTypeName').addEventListener('keydown', function (e) { if (e.key === 'Enter') addType(); });
       document.getElementById('removeTypeBtn').addEventListener('click', removeType);
-      document.getElementById('addTypeSourceClassic').addEventListener('change', updateAddTypeSheetFieldsVisibility);
-      document.getElementById('addTypeSourceOther').addEventListener('change', updateAddTypeSheetFieldsVisibility);
       document.getElementById('addTypeSheet').addEventListener('change', loadColumnsForWizard);
       document.getElementById('addTypeRefreshSheetsBtn').addEventListener('click', loadSheetListForWizard);
       document.getElementById('addTypeConfirmBtn').addEventListener('click', confirmAddType);
@@ -439,12 +479,15 @@
       document.getElementById('templateFile').addEventListener('change', onTemplateFileChosen);
       document.getElementById('savePositionsBtn').addEventListener('click', savePositions);
       document.getElementById('reloadHeadersBtn').addEventListener('click', reloadHeaders);
-      document.getElementById('saveFieldsBtn').addEventListener('click', saveFieldSelection);
+      document.getElementById('addFieldBtn').addEventListener('click', showAddFieldForm);
+      document.getElementById('addFieldKind').addEventListener('change', updateAddFieldStaticVisibility);
+      document.getElementById('addFieldConfirmBtn').addEventListener('click', addFieldConfirm);
+      document.getElementById('addFieldCancelBtn').addEventListener('click', hideAddFieldForm);
+      document.getElementById('saveFieldsBtn').addEventListener('click', saveFields);
       document.getElementById('saveEmailBtn').addEventListener('click', saveEmail);
       document.getElementById('cfgSubject').addEventListener('input', function (e) { if (W()) W().subject = e.target.value; });
       document.getElementById('cfgBody').addEventListener('input', function (e) { if (W()) W().body = e.target.value; });
       document.getElementById('refreshBtn').addEventListener('click', function () { loadParticipants(); });
-      document.getElementById('generateCodesBtn').addEventListener('click', generateCodes);
       document.getElementById('sendEmailsBtn').addEventListener('click', sendEmails);
       document.getElementById('selectAllBtn').addEventListener('click', function () { setAllFlags(true); });
       document.getElementById('clearAllBtn').addEventListener('click', function () { setAllFlags(false); });
@@ -463,7 +506,6 @@
         .withSuccessHandler(function (res) {
           setStatus('loadStatus', '', false);
           state.settings = res.settings || {};
-          state.headers = res.headers || [];
           state.certs = res.certs || [];
           state.work = {};
           state.certs.forEach(function (c) { state.work[c.id] = initWork(c); });
@@ -489,14 +531,12 @@
     }
 
     /**
-     * Headers are per certificate type since the 2026-12-18 recipient
-     * redesign (an old-style type's shared Participants tab, or a
-     * new-style type's own chosen sheet - see certifyAdminGetSheetHeaders,
-     * Web.gs), so state.headers now means "the current type's own field
-     * list", refetched on every type switch rather than loaded once
-     * globally. Silent (no status message) - contrast the explicit
-     * "Reload headers" button's reloadHeaders() below, which refreshes
-     * the same thing on demand with a confirmation message.
+     * Column headers for the current certificate type's own chosen
+     * sheet (certifyAdminGetSheetHeaders, Web.gs), refetched on every
+     * type switch since each type can point at a different sheet.
+     * Silent (no status message) - contrast the explicit "Reload
+     * columns" button's reloadHeaders() below, which refreshes the same
+     * thing on demand with a confirmation message.
      */
     function loadHeadersThenRenderCurrent() {
       var w = W();
@@ -506,8 +546,6 @@
         .withSuccessHandler(function (headers) {
           if (state.currentId !== id) return; // the admin already moved on
           state.headers = headers || [];
-          var usable = usableHeaders();
-          w.selectedFields = w.selectedFields.filter(function (f) { return usable.indexOf(f) !== -1; });
           renderCurrent();
         })
         .withFailureHandler(function (err) {
@@ -553,11 +591,10 @@
 
     /**
      * "Add certificate type" no longer creates the type immediately -
-     * it opens the small wizard below first, so the admin chooses
-     * where its recipients will come from (the classic shared
-     * Participants tab, or a different sheet with its own Name/Email
-     * column mapping) before anything is written. See
-     * confirmAddType, which is the call that actually creates it.
+     * it opens the small wizard below first, so the admin chooses the
+     * sheet and its Email (mandatory) and Name (optional) columns
+     * before anything is written. See confirmAddType, which is the
+     * call that actually creates it.
      */
     var addTypeState = { label: '' };
 
@@ -567,29 +604,24 @@
       if (!label) { setStatus('typeStatus', 'Type a name first, for example "Volunteer".', true); return; }
       addTypeState.label = label;
       document.getElementById('addTypeLabel').textContent = label;
-      document.getElementById('addTypeSourceClassic').checked = true;
-      updateAddTypeSheetFieldsVisibility();
       document.getElementById('addTypeWizard').style.display = 'block';
       setStatus('typeStatus', '', false);
       loadSheetListForWizard();
     }
 
-    function updateAddTypeSheetFieldsVisibility() {
-      var useOther = document.getElementById('addTypeSourceOther').checked;
-      document.getElementById('addTypeSheetFields').style.display = useOther ? 'block' : 'none';
-    }
-
     function loadSheetListForWizard() {
       google.script.run
         .withSuccessHandler(function (names) {
+          names = names || [];
           var sel = document.getElementById('addTypeSheet');
           sel.innerHTML = '';
-          (names || []).forEach(function (name) {
+          names.forEach(function (name) {
             var o = document.createElement('option');
             o.value = name; o.textContent = name;
             sel.appendChild(o);
           });
-          if ((names || []).length) loadColumnsForWizard();
+          if (names.indexOf('Participants') !== -1) sel.value = 'Participants';
+          if (names.length) loadColumnsForWizard();
         })
         .withFailureHandler(function (err) { setStatus('typeStatus', err.message, true); })
         .certifyAdminListSheets();
@@ -600,20 +632,31 @@
       if (!sheetName) return;
       google.script.run
         .withSuccessHandler(function (cols) {
-          ['addTypeNameCol', 'addTypeEmailCol'].forEach(function (id) {
-            var sel = document.getElementById(id);
-            sel.innerHTML = '';
-            (cols || []).forEach(function (name) {
-              var o = document.createElement('option');
-              o.value = name; o.textContent = name;
-              sel.appendChild(o);
-            });
+          cols = cols || [];
+          var emailSel = document.getElementById('addTypeEmailCol');
+          emailSel.innerHTML = '';
+          cols.forEach(function (name) {
+            var o = document.createElement('option');
+            o.value = name; o.textContent = name;
+            emailSel.appendChild(o);
           });
+
+          var nameSel = document.getElementById('addTypeNameCol');
+          nameSel.innerHTML = '';
+          var noneOpt = document.createElement('option');
+          noneOpt.value = ''; noneOpt.textContent = '(none)';
+          nameSel.appendChild(noneOpt);
+          cols.forEach(function (name) {
+            var o = document.createElement('option');
+            o.value = name; o.textContent = name;
+            nameSel.appendChild(o);
+          });
+
           // Best-effort default guesses, the admin can change either.
-          var emailGuess = (cols || []).filter(function (c) { return /email/i.test(c); })[0];
-          var nameGuess = (cols || []).filter(function (c) { return /^name$|full ?name/i.test(c); })[0];
-          if (emailGuess) document.getElementById('addTypeEmailCol').value = emailGuess;
-          if (nameGuess) document.getElementById('addTypeNameCol').value = nameGuess;
+          var emailGuess = cols.filter(function (c) { return /email/i.test(c); })[0];
+          var nameGuess = cols.filter(function (c) { return /^name$|full ?name/i.test(c); })[0];
+          if (emailGuess) emailSel.value = emailGuess;
+          if (nameGuess) nameSel.value = nameGuess;
         })
         .withFailureHandler(function (err) { setStatus('typeStatus', err.message, true); })
         .certifyAdminGetHeadersForSheet(sheetName);
@@ -625,18 +668,14 @@
 
     function confirmAddType() {
       var label = addTypeState.label;
-      var useOther = document.getElementById('addTypeSourceOther').checked;
-      var source = null;
-      if (useOther) {
-        var sheetName = document.getElementById('addTypeSheet').value;
-        var nameCol = document.getElementById('addTypeNameCol').value;
-        var emailCol = document.getElementById('addTypeEmailCol').value;
-        if (!sheetName || !nameCol || !emailCol) {
-          setStatus('typeStatus', 'Choose a sheet and both its Name and Email columns first.', true);
-          return;
-        }
-        source = { sourceSheet: sheetName, nameColumn: nameCol, emailColumn: emailCol };
+      var sheetName = document.getElementById('addTypeSheet').value;
+      var nameCol = document.getElementById('addTypeNameCol').value;
+      var emailCol = document.getElementById('addTypeEmailCol').value;
+      if (!sheetName || !emailCol) {
+        setStatus('typeStatus', 'Choose a sheet and its Email column first.', true);
+        return;
       }
+      var source = { sourceSheet: sheetName, nameColumn: nameCol, emailColumn: emailCol };
       setStatus('typeStatus', 'Adding…', false);
       google.script.run
         .withSuccessHandler(function (cfg) {
@@ -645,9 +684,8 @@
           state.certs.push(cfg);
           state.work[cfg.id] = initWork(cfg);
           state.currentId = cfg.id;
-          setStatus('typeStatus', 'Added "' + cfg.label + '".' + (source
-            ? ' Its recipients come from the "' + escapeHtml(cfg.sourceSheet) + '" sheet, via its own "crtfy_' + cfg.id + '" column.'
-            : ' A "certify.' + cfg.id + '" column now exists in your Participants tab.'), false);
+          setStatus('typeStatus', 'Added "' + cfg.label + '". Its recipients come from the "' +
+            escapeHtml(cfg.sourceSheet) + '" sheet, via its own "crtfy_' + cfg.id + '" column.', false);
           renderTabs();
           loadHeadersThenRenderCurrent();
         })
@@ -659,10 +697,8 @@
       var w = W();
       if (!w) return;
       var label = w.cfg.label;
-      var isNew = !!w.cfg.sourceSheet;
-      var keepsMsg = isNew
-        ? ('Its settings and its "crtfy_' + w.cfg.id + '" column on the "' + w.cfg.sourceSheet + '" sheet stay in your Sheet, so adding "' + label + '" again brings it back.')
-        : ('Its settings and its column in the Participants tab stay in your Sheet, so adding "' + label + '" again brings it back.');
+      var keepsMsg = 'Its settings and its "crtfy_' + w.cfg.id + '" column on the "' + w.cfg.sourceSheet +
+        '" sheet stay in your Sheet, so adding "' + label + '" again brings it back.';
       if (!confirm('Remove "' + label + '"?\n\nParticipants will no longer be able to download it. ' + keepsMsg)) return;
       var id = state.currentId;
       google.script.run
@@ -686,17 +722,14 @@
       if (!w) return;
 
       document.getElementById('curLabel').textContent = w.cfg.label;
-      var isNew = !!w.cfg.sourceSheet;
-      document.getElementById('flagColumnName').textContent = isNew ? ('crtfy_' + w.cfg.id) : ('certify.' + w.cfg.id);
-      document.getElementById('recipientsSheetName').textContent = isNew ? w.cfg.sourceSheet : 'Participants';
-      document.getElementById('fieldsSheetName').textContent = isNew ? w.cfg.sourceSheet : 'Participants';
-      document.getElementById('generateCodesBtn').style.display = isNew ? 'none' : '';
-      document.getElementById('newStyleCodeHint').style.display = isNew ? 'block' : 'none';
+      document.getElementById('flagColumnName').textContent = 'crtfy_' + w.cfg.id;
+      document.getElementById('recipientsSheetName').textContent = w.cfg.sourceSheet;
+      document.getElementById('fieldsSheetName').textContent = w.cfg.sourceSheet;
       ['fieldsStatus', 'designStatus', 'designStatusTop', 'emailStatus', 'participantsStatus'].forEach(function (id) { setStatus(id, '', false); });
       document.getElementById('templateFile').value = '';
+      hideAddFieldForm();
 
-      renderChips();
-      document.getElementById('noFieldsHint').style.display = usableHeaders().length === 0 ? 'block' : 'none';
+      renderFieldEntries();
 
       document.getElementById('cfgSubject').value = w.subject;
       document.getElementById('cfgBody').value = w.body;
@@ -720,14 +753,12 @@
       loadParticipants();
     }
 
-    // ---------- 1. headers + field selection ----------
+    // ---------- 1. fields ----------
     /**
-     * Refreshes headers for the CURRENT certificate type only - headers
-     * are per type since the 2026-12-18 recipient redesign (see
+     * Refreshes columns for the CURRENT certificate type's own sheet
+     * only - each type can point at a different sheet (see
      * loadHeadersThenRenderCurrent above), so there is no longer one
-     * global list to refresh for every type at once. Switching to
-     * another type (switchTo) refreshes that type's own headers the
-     * same way, so nothing goes stale.
+     * global list to refresh for every type at once.
      */
     function reloadHeaders() {
       var w = W();
@@ -737,81 +768,139 @@
         .withSuccessHandler(function (headers) {
           if (state.currentId !== id) return;
           state.headers = headers || [];
-          var usable = usableHeaders();
-          w.selectedFields = w.selectedFields.filter(function (f) { return usable.indexOf(f) !== -1; });
-          document.getElementById('noFieldsHint').style.display = usable.length === 0 ? 'block' : 'none';
-          renderChips();
           renderPlaceholderHint();
-          afterSelectionChanged();
-          setStatus('fieldsStatus', 'Headers reloaded.', false);
+          setStatus('fieldsStatus', 'Columns reloaded.', false);
         })
         .withFailureHandler(function (err) { setStatus('fieldsStatus', err.message, true); })
         .certifyAdminGetSheetHeaders(id);
     }
 
-    function renderChips() {
+    function renderFieldEntries() {
       var w = W();
-      var wrap = document.getElementById('chips');
+      var wrap = document.getElementById('fieldEntries');
       wrap.innerHTML = '';
-      state.headers.forEach(function (h) {
-        var on = w.selectedFields.indexOf(h.name) !== -1;
-        var chip = document.createElement('label');
-        chip.className = 'chip' + (h.system ? ' system' : '') + (on ? ' on' : '');
-        chip.style.marginBottom = '0';
-        chip.innerHTML =
-          '<input type="checkbox"' + (on ? ' checked' : '') + (h.system ? ' disabled' : '') + '>' +
-          '<span>' + escapeHtml(h.name) + '</span>' +
-          (h.system ? '<span class="tag">system</span>' : '');
-        var cb = chip.querySelector('input');
-        cb.addEventListener('change', function () {
-          var cur = W();
-          var set = cur.selectedFields.filter(function (f) { return f !== h.name; });
-          if (cb.checked) set.push(h.name);
-          // keep sheet order
-          cur.selectedFields = usableHeaders().filter(function (f) { return set.indexOf(f) !== -1; });
-          chip.classList.toggle('on', cb.checked);
-          afterSelectionChanged();
-        });
-        wrap.appendChild(chip);
+      w.fields.forEach(function (f) {
+        var row = document.createElement('div');
+        row.className = 'fieldentry';
+        row.innerHTML =
+          '<label class="fieldentry-tick"><input type="checkbox"' + (f.used ? ' checked' : '') + '></label>' +
+          '<div class="fieldentry-label"><span class="fieldentry-name">' + escapeHtml(fieldLabel(f)) + '</span>' +
+          (f.kind === 'static' ? '<span class="tag">static</span>' : '') + '</div>' +
+          '<button type="button" class="fieldentry-remove" title="Remove this field">&times;</button>';
+        row.querySelector('input[type=checkbox]').addEventListener('change', function () { toggleFieldUsed(f.id); });
+        row.querySelector('.fieldentry-remove').addEventListener('click', function () { removeFieldEntry(f.id); });
+        wrap.appendChild(row);
       });
+      document.getElementById('noFieldsHint').style.display = w.fields.length === 0 ? 'block' : 'none';
       updateFieldCount();
     }
 
     function updateFieldCount() {
-      var n = W().selectedFields.length;
-      document.getElementById('fieldCount').textContent = n + ' field' + (n === 1 ? '' : 's') + ' selected';
+      var w = W();
+      var used = w.fields.filter(function (f) { return f.used; }).length;
+      document.getElementById('fieldCount').textContent =
+        used + ' of ' + w.fields.length + ' field(s) placed on the design';
     }
 
-    function afterSelectionChanged() {
+    function toggleFieldUsed(id) {
       var w = W();
-      updateFieldCount();
-      if (w.activeField && w.selectedFields.indexOf(w.activeField) === -1) w.activeField = null;
-      if (!w.activeField && w.selectedFields.length) w.activeField = w.selectedFields[0];
+      var f = fieldById(id);
+      if (!f) return;
+      if (f.used) {
+        // Untick: drop its position and style, so re-ticking it later is
+        // treated as placing a brand new field (confirmed semantics -
+        // see docs/certify.md "Certify field-list redesign").
+        f.used = false;
+        delete f.x; delete f.y; delete f.fontSize; delete f.color; delete f.fontFamily; delete f.align;
+        if (w.activeFieldId === id) w.activeFieldId = null;
+      } else {
+        f.used = true;
+        ensurePosition(f);
+      }
+      renderFieldEntries();
       renderDesigner();
     }
 
-    function saveFieldSelection() {
+    function removeFieldEntry(id) {
+      var w = W();
+      if (!confirm('Remove this field from the list entirely? This cannot be undone.')) return;
+      w.fields = w.fields.filter(function (f) { return f.id !== id; });
+      if (w.activeFieldId === id) w.activeFieldId = null;
+      renderFieldEntries();
+      renderDesigner();
+    }
+
+    function showAddFieldForm() {
+      var sel = document.getElementById('addFieldKind');
+      sel.innerHTML = '';
+      var staticOpt = document.createElement('option');
+      staticOpt.value = '__static__';
+      staticOpt.textContent = 'Static Field (fixed text)';
+      sel.appendChild(staticOpt);
+      usableHeaders().forEach(function (name) {
+        var o = document.createElement('option');
+        o.value = name; o.textContent = name;
+        sel.appendChild(o);
+      });
+      document.getElementById('addFieldStaticText').value = '';
+      updateAddFieldStaticVisibility();
+      document.getElementById('addFieldForm').style.display = 'block';
+    }
+
+    function updateAddFieldStaticVisibility() {
+      var isStatic = document.getElementById('addFieldKind').value === '__static__';
+      document.getElementById('addFieldStaticWrap').style.display = isStatic ? 'block' : 'none';
+    }
+
+    function hideAddFieldForm() {
+      document.getElementById('addFieldForm').style.display = 'none';
+    }
+
+    function addFieldConfirm() {
+      var w = W();
+      var sel = document.getElementById('addFieldKind');
+      var val = sel.value;
+      var entry;
+      if (val === '__static__') {
+        var text = document.getElementById('addFieldStaticText').value.trim();
+        if (!text) { setStatus('fieldsStatus', 'Type the fixed text first.', true); return; }
+        entry = { id: genFieldId(), kind: 'static', text: text, used: false };
+      } else {
+        if (!val) { setStatus('fieldsStatus', 'Choose a column first.', true); return; }
+        entry = { id: genFieldId(), kind: 'column', column: val, used: false };
+      }
+      w.fields.push(entry);
+      hideAddFieldForm();
+      renderFieldEntries();
+      setStatus('fieldsStatus', '', false);
+    }
+
+    function saveFields() {
       var w = W(), id = state.currentId;
       setStatus('fieldsStatus', 'Saving…', false);
       google.script.run
         .withSuccessHandler(function () { setStatus('fieldsStatus', 'Saved.', false); })
         .withFailureHandler(function (err) { setStatus('fieldsStatus', err.message, true); })
-        .certifyAdminSaveCert(id, { selectedFields: w.selectedFields });
+        .certifyAdminSaveCert(id, { fields: w.fields });
     }
 
     // ---------- 3. email ----------
     function renderPlaceholderHint() {
-      // Every column is a placeholder, except the tool's own bookkeeping
-      // ones (Email and Code stay useful). CertificateName and PortalLink
-      // are added by the tool.
-      var keep = { email: 1, code: 1 };
-      var names = state.headers.filter(function (h) { return !h.system || keep[h.name.toLowerCase()]; })
-        .map(function (h) { return h.name; });
-      ['CertificateName', 'PortalLink'].forEach(function (n) { if (names.indexOf(n) === -1) names.push(n); });
+      // Every column on the sheet is a placeholder by its own header
+      // text. Name, Email and Code always work too, even if the mapped
+      // columns are headed differently (certifySendCertificateEmails_
+      // always fills mctx.Name/Email/Code - see Email.gs), and
+      // CertificateName/PortalLink are added by the tool itself.
+      var names = state.headers.filter(function (h) { return !h.system; }).map(function (h) { return h.name; });
+      var lower = names.map(function (n) { return n.toLowerCase(); });
+      ['Name', 'Email', 'Code', 'CertificateName', 'PortalLink'].forEach(function (n) {
+        if (lower.indexOf(n.toLowerCase()) === -1) names.push(n);
+      });
       document.getElementById('placeholderHint').innerHTML =
-        'Placeholders you can use in the subject and body (taken from your sheet\'s columns): ' +
+        'Placeholders you can use in the subject and body: ' +
         names.map(function (n) { return '<code>{{' + escapeHtml(n) + '}}</code>'; }).join(' ') +
-        '. <b>CertificateName</b> is this type\'s name and <b>PortalLink</b> is the participant\'s personal download link.';
+        '. <b>Name</b>, <b>Email</b> and <b>Code</b> always work, even if your own columns are headed differently; ' +
+        '<b>CertificateName</b> is this type\'s name and <b>PortalLink</b> is the participant\'s personal download link.';
     }
 
     function saveEmail() {
@@ -862,57 +951,61 @@
 
     function renderDesigner() {
       var w = W();
-      var show = w.imageReady && w.selectedFields.length > 0;
+      var used = w.fields.filter(function (f) { return f.used; });
+      var show = w.imageReady && used.length > 0;
       document.getElementById('designer').style.display = show ? 'grid' : 'none';
       document.getElementById('designPlaceholder').style.display = show ? 'none' : 'block';
       document.getElementById('savePositionsBtn').disabled = !show;
       if (!show) return;
-      w.selectedFields.forEach(ensurePosition);
+      used.forEach(ensurePosition);
       renderFieldList();
       renderMarkers();
       loadParamInputs();
     }
 
-    function ensurePosition(fieldName) {
-      var w = W();
-      if (w.positions[fieldName]) {
-        var p = w.positions[fieldName];
-        // fill any style gaps from older saved designs
-        Object.keys(DEFAULT_STYLE).forEach(function (k) { if (p[k] === undefined || p[k] === '') p[k] = DEFAULT_STYLE[k]; });
+    // Fills in a position and style for a field entry, in place, the
+    // first time it is used - or after an untick dropped them (see
+    // toggleFieldUsed). Any style gap in an already-positioned entry
+    // (e.g. from an older saved design) is filled from DEFAULT_STYLE.
+    function ensurePosition(f) {
+      if (f.x !== undefined && f.y !== undefined) {
+        Object.keys(DEFAULT_STYLE).forEach(function (k) { if (f[k] === undefined || f[k] === '') f[k] = DEFAULT_STYLE[k]; });
         return;
       }
-      var idx = w.selectedFields.indexOf(fieldName);
-      w.positions[fieldName] = {
-        field: fieldName,
-        x: Math.round(w.imgW * 0.5),
-        y: Math.round(w.imgH * (0.3 + idx * 0.1)),
-        fontSize: DEFAULT_STYLE.fontSize,
-        color: DEFAULT_STYLE.color,
-        fontFamily: DEFAULT_STYLE.fontFamily,
-        align: DEFAULT_STYLE.align
-      };
+      var w = W();
+      var idx = w.fields.filter(function (x) { return x.used; }).indexOf(f);
+      f.x = Math.round(w.imgW * 0.5);
+      f.y = Math.round(w.imgH * (0.3 + Math.max(idx, 0) * 0.1));
+      f.fontSize = DEFAULT_STYLE.fontSize;
+      f.color = DEFAULT_STYLE.color;
+      f.fontFamily = DEFAULT_STYLE.fontFamily;
+      f.align = DEFAULT_STYLE.align;
     }
 
     function renderFieldList() {
       var w = W();
       var wrap = document.getElementById('fieldList');
       wrap.innerHTML = '';
-      w.selectedFields.forEach(function (f) {
+      var used = w.fields.filter(function (f) { return f.used; });
+      if (!w.activeFieldId || used.every(function (f) { return f.id !== w.activeFieldId; })) {
+        w.activeFieldId = used[0] ? used[0].id : null;
+      }
+      used.forEach(function (f) {
         var b = document.createElement('button');
         b.type = 'button';
-        b.className = 'fieldbtn' + (f === w.activeField ? ' active' : '');
-        b.textContent = f;
-        b.addEventListener('click', function () { setActiveField(f); });
+        b.className = 'fieldbtn' + (f.id === w.activeFieldId ? ' active' : '');
+        b.textContent = fieldLabel(f);
+        b.addEventListener('click', function () { setActiveField(f.id); });
         wrap.appendChild(b);
       });
     }
 
-    function setActiveField(f) {
-      W().activeField = f;
+    function setActiveField(id) {
+      W().activeFieldId = id;
       renderFieldList();
       loadParamInputs();
       document.querySelectorAll('.marker').forEach(function (m) {
-        m.classList.toggle('active', m.dataset.field === f);
+        m.classList.toggle('active', m.dataset.fieldId === id);
       });
     }
 
@@ -921,11 +1014,11 @@
       var w = W();
       var wrap = document.getElementById('markers');
       wrap.innerHTML = '';
-      w.selectedFields.forEach(function (fieldName) {
+      w.fields.filter(function (f) { return f.used; }).forEach(function (f) {
         var marker = document.createElement('div');
-        marker.className = 'marker' + (fieldName === w.activeField ? ' active' : '');
-        marker.textContent = fieldName;       // sample text = the column header
-        marker.dataset.field = fieldName;
+        marker.className = 'marker' + (f.id === w.activeFieldId ? ' active' : '');
+        marker.textContent = fieldLabel(f);       // sample text = the field's own label
+        marker.dataset.fieldId = f.id;
         styleMarker(marker);
         makeDraggable(marker);
         wrap.appendChild(marker);
@@ -939,8 +1032,7 @@
     }
 
     function styleMarker(marker) {
-      var w = W();
-      var p = w && w.positions[marker.dataset.field];
+      var p = fieldById(marker.dataset.fieldId);
       if (!p) return;
       var scale = imgScale();
       marker.style.left = (p.x * scale) + 'px';
@@ -964,7 +1056,7 @@
       marker.addEventListener('pointerdown', function (e) {
         dragging = true;
         marker.setPointerCapture(e.pointerId);
-        setActiveField(marker.dataset.field);
+        setActiveField(marker.dataset.fieldId);
         e.preventDefault();
       });
       marker.addEventListener('pointermove', function (e) {
@@ -974,7 +1066,8 @@
         var scale = imgScale();
         var xs = Math.max(0, Math.min(img.clientWidth, e.clientX - rect.left));
         var ys = Math.max(0, Math.min(img.clientHeight, e.clientY - rect.top));
-        var p = W().positions[marker.dataset.field];
+        var p = fieldById(marker.dataset.fieldId);
+        if (!p) return;
         p.x = Math.round(xs / scale);
         p.y = Math.round(ys / scale);
         styleMarker(marker);
@@ -997,12 +1090,11 @@
 
     function loadParamInputs() {
       var w = W();
-      var f = w.activeField;
-      var p = f && w.positions[f];
+      var p = w.activeFieldId ? fieldById(w.activeFieldId) : null;
       var box = document.getElementById('params');
       box.style.opacity = p ? '1' : '0.5';
       if (!p) return;
-      document.getElementById('paramsTitle').textContent = 'Style: ' + f;
+      document.getElementById('paramsTitle').textContent = 'Style: ' + fieldLabel(p);
 
       var sel = document.getElementById('pFont');
       // Drop a "(current)" option left over from another field or type.
@@ -1029,10 +1121,10 @@
     function wireParamInputs() {
       function apply(prop, val) {
         var w = W();
-        var p = w && w.positions[w.activeField];
+        var p = w && w.activeFieldId ? fieldById(w.activeFieldId) : null;
         if (!p) return;
         p[prop] = val;
-        var m = document.querySelector('.marker[data-field="' + CSS.escape(w.activeField) + '"]');
+        var m = document.querySelector('.marker[data-field-id="' + CSS.escape(w.activeFieldId) + '"]');
         if (m) styleMarker(m);
       }
       document.getElementById('pFont').addEventListener('change', function (e) { apply('fontFamily', e.target.value); });
@@ -1061,7 +1153,6 @@
     function savePositions() {
       var w = W(), id = state.currentId;
       if (!w.newFileId) { setStatus('designStatus', 'Upload an image first.', true); return; }
-      var fieldPositions = w.selectedFields.map(function (f) { return w.positions[f]; });
       setStatus('designStatus', 'Saving…', false);
       google.script.run
         .withSuccessHandler(function () {
@@ -1073,8 +1164,7 @@
           templateFileId: w.newFileId,
           imageWidth: w.imgW,
           imageHeight: w.imgH,
-          selectedFields: w.selectedFields,
-          fieldPositions: fieldPositions
+          fields: w.fields
         });
     }
 
@@ -1121,11 +1211,11 @@
 
     function renderParticipants() {
       // Columns are built from the sheet itself: every data column except
-      // the tool's own flag and status columns, which are shown separately.
+      // the tool's own flag column, which is shown separately.
       var cols = [];
       if (state.participants.length > 0) {
         Object.keys(state.participants[0]).forEach(function (k) {
-          if (HIDDEN_COLUMNS[k] || k.charAt(0) === '_' || /^certify\./i.test(k) || /^crtfy_/i.test(k)) return;
+          if (HIDDEN_COLUMNS[k] || k.charAt(0) === '_' || /^crtfy_/i.test(k)) return;
           cols.push(k);
         });
       }
@@ -1160,17 +1250,6 @@
       updateSelectedCount();
     }
 
-    function generateCodes() {
-      setStatus('participantsStatus', 'Generating codes…', false);
-      google.script.run
-        .withSuccessHandler(function (res) {
-          setStatus('participantsStatus', 'Generated ' + res.generated + ' new code(s).', false);
-          loadParticipants();
-        })
-        .withFailureHandler(function (err) { setStatus('participantsStatus', err.message, true); })
-        .certifyAdminGenerateCodes();
-    }
-
     function sendEmails() {
       var w = W(), id = state.currentId;
       if (!confirm('Send the "' + w.cfg.label + '" certificate email now to every ticked person who has not already received it?')) return;
@@ -1178,7 +1257,7 @@
       google.script.run
         .withSuccessHandler(function (res) {
           var msg = 'Sent: ' + res.sent + '. Already sent earlier: ' + res.alreadySent + '. Not ticked: ' + res.notSelected + '.';
-          if (res.noCode) msg += ' Skipped, no code or email yet: ' + res.noCode + ' (use "Generate codes for all").';
+          if (res.noCode) msg += ' Skipped, no email address: ' + res.noCode + '.';
           if (res.stoppedEarly) msg += ' Stopped because today\'s email limit was reached; run it again tomorrow to send the rest.';
           if (res.errors && res.errors.length) msg += ' Errors: ' + res.errors.join('; ');
           var bad = (res.errors && res.errors.length > 0) || res.stoppedEarly || res.noCode > 0;
