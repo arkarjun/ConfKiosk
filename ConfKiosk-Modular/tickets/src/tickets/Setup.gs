@@ -56,18 +56,28 @@ function ticketsSetup_(ss) {
   // Registrations' column list is built fresh every run: the fixed
   // columns the app itself owns, then one column per live
   // Tickets_Questions question (named by QuestionId, the stable field
-  // name - not the editable Label), then one TRUE/FALSE column per
-  // Certify certificate type (if Certify is installed), then - for a
-  // multi-day event only (see ticketsGetEventDates_ in
-  // TicketsConfig.gs) - a "CheckedIn: <date>"/"CheckedInAt: <date>"
-  // pair of columns per event day. ensureColumns_ only ever appends
-  // whatever is missing, at the end, so a brand-new question,
-  // certificate type or event day lands as a new column without
-  // touching anything already there - including a column an organiser
-  // has since dragged elsewhere by hand, since every read/write to
-  // this tab elsewhere in Tickets looks a column up by this header
-  // text, never by a hardcoded position (see src/kernel/SheetStore.gs:
+  // name - not the editable Label), then - for a multi-day event only
+  // (see ticketsGetEventDates_ in TicketsConfig.gs) - a
+  // "CheckedIn: <date>"/"CheckedInAt: <date>" pair of columns per
+  // event day. ensureColumns_ only ever appends whatever is missing,
+  // at the end, so a brand-new question or event day lands as a new
+  // column without touching anything already there - including a
+  // column an organiser has since dragged elsewhere by hand, since
+  // every read/write to this tab elsewhere in Tickets looks a column
+  // up by this header text, never by a hardcoded position (see
+  // src/kernel/SheetStore.gs:
   // findRowByHeader_/setRowByHeader_/appendRowByHeader_/allRowsByHeader_).
+  //
+  // A Certify certificate type that is pointed at this sheet writes
+  // its own "crtfy_<Type>" column directly (see src/certify/
+  // CertifyRecipients.gs) - Registrations' own setup never creates or
+  // touches that column, it only has to avoid colliding with it (see
+  // the "crtfy_" guard below). The older per-certificate-type
+  // "Certificate: <id>" flag column has been retired: Certify now
+  // owns its own flag column on whichever sheet an admin chooses,
+  // rather than Tickets growing one automatically for every
+  // certificate type (see docs/tickets.md, "Certify recipient
+  // redesign").
   //
   // The legacy Answers column (JSON, one blob per registration) is
   // deliberately left out of this list: registrations from before each
@@ -79,8 +89,8 @@ function ticketsSetup_(ss) {
   // row's JSON into the new per-question columns, if wanted.
   // A QuestionId becomes a literal Registrations column header (see
   // above), so a QuestionId that collides with one of Registrations'
-  // own reserved names, or with the "Certificate: ..." or
-  // "CheckedIn: ..." patterns used for certificate-flag and per-day
+  // own reserved names, or with the "crtfy_" or "CheckedIn: ..."
+  // patterns used for Certify's own flag columns and the per-day
   // check-in columns, would silently alias an existing column rather
   // than getting its own - e.g. a QuestionId of "Status" would have
   // its answers written straight into the real Status column,
@@ -92,23 +102,20 @@ function ticketsSetup_(ss) {
     if (RESERVED_HEADERS_.indexOf(qid) !== -1) {
       throw new Error('Tickets setup stopped: Tickets_Questions has a question with QuestionId "' + qid + '", which is one of Registrations\' own reserved column names (' + RESERVED_HEADERS_.join(', ') + '). Rename that question\'s QuestionId in Tickets_Questions (e.g. to "' + qid + '_q") and run setup again.');
     }
-    if (qid.indexOf('Certificate: ') === 0) {
-      throw new Error('Tickets setup stopped: Tickets_Questions has a question with QuestionId "' + qid + '", which collides with the "Certificate: ..." pattern used for certificate-flag columns. Rename that question\'s QuestionId in Tickets_Questions and run setup again.');
+    if (qid.indexOf('crtfy_') === 0) {
+      throw new Error('Tickets setup stopped: Tickets_Questions has a question with QuestionId "' + qid + '", which collides with the "crtfy_..." pattern Certify uses for its own certificate flag columns. Rename that question\'s QuestionId in Tickets_Questions and run setup again.');
     }
     if (qid.indexOf('CheckedIn: ') === 0 || qid.indexOf('CheckedInAt: ') === 0) {
       throw new Error('Tickets setup stopped: Tickets_Questions has a question with QuestionId "' + qid + '", which collides with the "CheckedIn: ..."/"CheckedInAt: ..." pattern used for the per-day check-in columns. Rename that question\'s QuestionId in Tickets_Questions and run setup again.');
     }
     return qid;
   });
-  var certHeaders = (typeof certifyGetCertTypesForIntegration_ === 'function')
-    ? certifyGetCertTypesForIntegration_(ss).map(function (c) { return 'Certificate: ' + c.id; })
-    : [];
   var checkinHeaders = [];
   ticketsGetEventDates_(ss).forEach(function (d) {
     checkinHeaders.push('CheckedIn: ' + d);
     checkinHeaders.push('CheckedInAt: ' + d);
   });
-  var registrationsHeaders = REGISTRATIONS_FIXED_HEADERS_.concat(questionHeaders).concat(certHeaders).concat(checkinHeaders);
+  var registrationsHeaders = REGISTRATIONS_FIXED_HEADERS_.concat(questionHeaders).concat(checkinHeaders);
 
   var registrations = ensureSheet_(ss, SHEET_REGISTRATIONS, registrationsHeaders);
   ensureColumns_(registrations, registrationsHeaders);
@@ -240,7 +247,7 @@ function applyTicketsValidations_(ticketTypes, questions, coupons, ss) {
     registrations.getRange(2, map['Status'] + 1, LAST_ROW - 1, 1).setDataValidation(listRule(['Pending Payment', 'Payment Submitted', 'Confirmed', 'Cancelled']));
   }
   Object.keys(map).forEach(function (h) {
-    if (h.indexOf('Certificate: ') === 0 || h.indexOf('CheckedIn: ') === 0) {
+    if (h.indexOf('CheckedIn: ') === 0) {
       registrations.getRange(2, map[h] + 1, LAST_ROW - 1, 1).setDataValidation(checkboxRule());
     }
   });
@@ -294,7 +301,7 @@ function ticketsReadmeRows_() {
     ['TicketTypes', 'Name', 'What registrants see in the dropdown, e.g. "Early Bird".'],
     ['TicketTypes', 'Price', 'Price in your currency. Use 0 for a free ticket type.'],
     ['TicketTypes', 'Active', 'TRUE to show this ticket type on the registration form, FALSE to hide it without deleting the row.'],
-    ['Tickets_Questions', 'QuestionId', "A short internal code, no spaces. This becomes the name of that question's own column on Registrations - don't change it once people have registered. Must not be one of Registrations' other column names (RegistrationId, Timestamp, TicketTypeId, CouponCode, Price, Status, QRCode, CheckedIn, CheckedInAt, CheckedInBy, CheckInCode, PaymentRef, SenderId, Answers) and must not start with \"Certificate: \", \"CheckedIn: \" or \"CheckedInAt: \" - setup will refuse to run and show a clear error naming the offending question until it is renamed."],
+    ['Tickets_Questions', 'QuestionId', "A short internal code, no spaces. This becomes the name of that question's own column on Registrations - don't change it once people have registered. Must not be one of Registrations' other column names (RegistrationId, Timestamp, TicketTypeId, CouponCode, Price, Status, QRCode, CheckedIn, CheckedInAt, CheckedInBy, CheckInCode, PaymentRef, SenderId, Answers) and must not start with \"crtfy_\" (Certify's own certificate flag columns), \"CheckedIn: \" or \"CheckedInAt: \" - setup will refuse to run and show a clear error naming the offending question until it is renamed."],
     ['Tickets_Questions', 'Label', 'The question text shown to registrants on the form. Safe to reword any time - unlike QuestionId, this is never used as a column name.'],
     ['Tickets_Questions', 'Type', 'One of: text, email, tel, dropdown, textarea. Controls which input the form shows.'],
     ['Tickets_Questions', 'Required', 'TRUE/FALSE (checkbox) - whether the registrant must fill this in.'],
@@ -314,7 +321,6 @@ function ticketsReadmeRows_() {
     ['Registrations', 'SenderId', 'The UPI ID or phone number the registrant says they paid from. Same timing as PaymentRef.'],
     ['Registrations', '(one column per question)', "Every Tickets_Questions question gets its own column here, named by QuestionId (e.g. name, email, phone, or a custom one you add) - added automatically as a new column at the end the next time setup runs after a question is added. This is the complete, current record of what a registrant answered."],
     ['Registrations', 'Answers', "Historical only. Registrations made before every question had its own column stored all their answers here as one JSON blob - that data is untouched and still readable, but no new registration writes to this column any more. See ticketsBackfillQuestionColumns_ in Setup.gs if you want an old registration's answers copied into the newer per-question columns too."],
-    ['Registrations', '(one "Certificate: ..." column per certificate type)', "TRUE/FALSE, one column per certificate type currently configured in Certify (only appears if Certify is set up on this Sheet). Tick TRUE yourself to mark a registrant for that certificate - this is purely a flag for you to track manually; nothing here sends a certificate or changes anything in Certify automatically."],
     ['Registrations', 'QRCode', "A self-generated QR code image (a long data: URI, not a link) encoding CheckInCode, not the full RegistrationId. It's normal for this cell to look like a huge blob of text."],
     ['Registrations', 'CheckedIn', 'TRUE once the registrant has been checked in at the venue on at least one day. On a multi-day event (see CheckinMode/CheckinDates above) this is set the first time any day is checked in, and CheckedInAt/CheckedInBy then track the most recent check-in across any day - the separate per-day columns below hold each day\'s own status.'],
     ['Registrations', 'CheckInCode', 'A short 6-character code (also shown as text in the confirmation email, and encoded into the QRCode image) for typing in, searching by, or scanning at the check-in page.'],

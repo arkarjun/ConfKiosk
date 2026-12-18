@@ -46,30 +46,80 @@ function certifyAdminSs_() {
 // ================= Admin-facing (google.script.run) =================
 
 /** Everything the Admin panel needs on load: event settings, every
- *  certificate type, and the Participants column headers. Also makes sure
- *  each listed type has its Participants column and that the
- *  Certify_Issued tab exists, so a hand-edited Config cannot leave the
- *  panel half set up. */
+ *  certificate type, and the Participants column headers. Also makes
+ *  sure each listed type has its own recipient column set up - an
+ *  old-style type's Participants column and the Certify_Issued tab, or
+ *  a new-style type's own "crtfy_<id>" column on its chosen sheet
+ *  (CertifyRecipients.gs) - so a hand-edited Config cannot leave the
+ *  panel half set up either way. state.headers stays the old-style,
+ *  Participants-tab-only field list, for backward compatibility with
+ *  every certificate type made before the 2026-12-18 redesign; a
+ *  new-style type's own headers come from certifyAdminGetSheetHeaders
+ *  (below), called with its certId. */
 function certifyAdminGetState() {
   var ss = certifyAdminSs_();
   var state = getCertState_(ss);
-  state.certs.forEach(function (c) { ensureCertColumn_(ss, c.id); });
+  state.certs.forEach(function (c) {
+    if (isNewStyleCert_(c)) { ensureNewStyleFlagColumn_(ss, c); } else { ensureCertColumn_(ss, c.id); }
+  });
   getIssuedSheet_(ss);
   state.headers = getSheetHeaders_(getSheetOrThrow_(ss, SHEET_PARTICIPANTS));
   return state;
 }
 
-function certifyAdminGetSheetHeaders() {
+/** Field-picker headers for one certificate type. Old-style (certId
+ *  omitted, or naming an old-style type): the fixed Participants tab,
+ *  exactly as before this function took a certId - every existing
+ *  caller that calls this with no argument keeps working unchanged.
+ *  New-style: that type's own chosen sheet, reserved columns worked
+ *  out per CertTypes.gs's isSystemColumnFor_ (Fields.gs) instead of the
+ *  fixed isSystemColumn_. */
+function certifyAdminGetSheetHeaders(certId) {
   var ss = certifyAdminSs_();
+  if (certId) {
+    var cert = requireCert_(getConfigMap_(ss), certId);
+    if (isNewStyleCert_(cert)) {
+      return getSheetHeadersFor_(getSheetOrThrow_(ss, cert.sourceSheet), cert);
+    }
+  }
   return getSheetHeaders_(getSheetOrThrow_(ss, SHEET_PARTICIPANTS));
+}
+
+/** Every sheet tab in the Spreadsheet, for the "Add certificate type"
+ *  wizard's input-sheet dropdown (see docs/certify.md "Certify
+ *  recipient redesign"). The Log tab is left out - it is bookkeeping,
+ *  never a recipient list. */
+function certifyAdminListSheets() {
+  var ss = certifyAdminSs_();
+  return ss.getSheets()
+    .map(function (sh) { return sh.getName(); })
+    .filter(function (name) { return name !== SHEET_LOG; });
+}
+
+/** Raw column headers of an arbitrary sheet, by name - used by the
+ *  "Add certificate type" wizard's Name/Email column-mapping step,
+ *  before the certificate type (and so its certId) exists, which is
+ *  why this takes a sheet name rather than a certId - contrast
+ *  certifyAdminGetSheetHeaders above, for an existing type. No
+ *  system/reserved flagging here: at this point nothing is reserved
+ *  yet, since no crtfy_ column or mapping has been chosen. */
+function certifyAdminGetHeadersForSheet(sheetName) {
+  var ss = certifyAdminSs_();
+  var sheet = getSheetOrThrow_(ss, sheetName);
+  return Object.keys(getHeaderMap_(sheet));
 }
 
 function certifyAdminSaveSettings(patch) {
   return saveSettings_(certifyAdminSs_(), patch);
 }
 
-function certifyAdminAddCert(label) {
-  return addCert_(certifyAdminSs_(), label);
+/** `source`, if given as { sourceSheet, nameColumn, emailColumn },
+ *  creates a new-style certificate type pointed at that sheet and
+ *  those columns, frozen forever - see addCert_'s own comment
+ *  (CertConfig.gs) for the full reasoning. Omit it for the original
+ *  old-style type. */
+function certifyAdminAddCert(label, source) {
+  return addCert_(certifyAdminSs_(), label, source);
 }
 
 function certifyAdminRemoveCert(certId) {
@@ -90,16 +140,24 @@ function certifyAdminGetTemplateImageDataUrl(fileId) {
 }
 
 function certifyAdminGetParticipants(certId) {
-  return listParticipants_(certifyAdminSs_(), certId);
+  var ss = certifyAdminSs_();
+  var cert = requireCert_(getConfigMap_(ss), certId);
+  return isNewStyleCert_(cert) ? listNewStyleParticipants_(ss, cert) : listParticipants_(ss, certId);
 }
 
 /** Tick or untick one certificate type for the given sheet rows. */
 function certifyAdminSetFlags(certId, rowIndexes, value) {
   var ss = certifyAdminSs_();
-  requireCert_(getConfigMap_(ss), certId);
-  return setCertFlags_(ss, certId, rowIndexes, value);
+  var cert = requireCert_(getConfigMap_(ss), certId);
+  return isNewStyleCert_(cert) ? setNewStyleFlags_(ss, cert, rowIndexes, value) : setCertFlags_(ss, certId, rowIndexes, value);
 }
 
+/** Old-style only: fills in the shared Participants Code column for
+ *  everyone who does not have one yet. A new-style type never needs
+ *  this - its code is generated per person only once actually sent
+ *  (see certifySendNewStyleCertificateEmails_, Email.gs) - so this is
+ *  simply left unchanged, harmless to call regardless of which
+ *  certificate types exist. */
 function certifyAdminGenerateCodes() {
   return generateCodesForAll_(certifyAdminSs_());
 }

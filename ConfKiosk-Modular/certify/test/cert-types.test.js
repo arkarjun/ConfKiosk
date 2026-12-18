@@ -128,5 +128,68 @@ module.exports = function run() {
     'https://x/exec?a=1&cert=talk&email=a%40x.org&code=AB12CD&event=ev%201'
   );
 
+  // ---- new-style source-sheet redesign (2026-12-18) ----
+  assert.strictEqual(T.newStyleFlagColumn_('volunteer'), 'crtfy_volunteer');
+
+  // Freezing a source: all three or nothing.
+  assert.deepStrictEqual(
+    T.certSourceToRaw_('volunteer', { sourceSheet: 'Registrations', nameColumn: 'Name', emailColumn: 'Email' }),
+    {
+      'certify.volunteer.SourceSheet': 'Registrations',
+      'certify.volunteer.NameColumn': 'Name',
+      'certify.volunteer.EmailColumn': 'Email'
+    }
+  );
+  assert.deepStrictEqual(T.certSourceToRaw_('volunteer', { sourceSheet: 'Registrations' }), {});
+  assert.deepStrictEqual(T.certSourceToRaw_('volunteer', {}), {});
+  assert.deepStrictEqual(T.certSourceToRaw_('volunteer', null), {});
+  // Blank/whitespace-only values don't count as given either.
+  assert.deepStrictEqual(
+    T.certSourceToRaw_('volunteer', { sourceSheet: ' ', nameColumn: 'Name', emailColumn: 'Email' }),
+    {}
+  );
+
+  // readCertConfig_ tells old-style and new-style types apart.
+  const oldStyle = T.readCertConfig_({}, 'talk');
+  assert.strictEqual(oldStyle.sourceSheet, '');
+  assert.strictEqual(T.isNewStyleCert_(oldStyle), false);
+  const newStyle = T.readCertConfig_({
+    'certify.volunteer.SourceSheet': 'Registrations',
+    'certify.volunteer.NameColumn': 'Full Name',
+    'certify.volunteer.EmailColumn': 'Email'
+  }, 'volunteer');
+  assert.strictEqual(newStyle.sourceSheet, 'Registrations');
+  assert.strictEqual(newStyle.nameColumn, 'Full Name');
+  assert.strictEqual(newStyle.emailColumn, 'Email');
+  assert.strictEqual(T.isNewStyleCert_(newStyle), true);
+  assert.strictEqual(T.isNewStyleCert_(null), false);
+
+  // certPatchToRaw_ (the generic, admin-editable patch) must never be
+  // able to touch the frozen source keys, even if asked to.
+  assert.deepStrictEqual(
+    T.certPatchToRaw_('volunteer', { sourceSheet: 'Other', label: 'Volunteer' }),
+    { 'certify.volunteer.Label': 'Volunteer' }
+  );
+
+  // ---- the crtfy_<id> cell's lifecycle, as plain text ----
+  // False/true: case-insensitive, whitespace-trimmed; blank counts as false.
+  [['', 'false'], [' ', 'false'], ['false', 'false'], ['FALSE', 'false'], [' False ', 'false'],
+    ['true', 'true'], ['TRUE', 'true'], [' True ', 'true']].forEach(([raw, want]) => {
+    assert.strictEqual(T.parseCertCellState_(raw).state, want, JSON.stringify(raw));
+  });
+  // A bare code (always system-written) - matched exactly, read as "sent".
+  const sent = T.parseCertCellState_('AB12CD');
+  assert.strictEqual(sent.state, 'sent');
+  assert.strictEqual(sent.code, 'AB12CD');
+  // Downloaded - exact "Downloaded - <code>" prefix only.
+  const downloaded = T.parseCertCellState_('Downloaded - AB12CD');
+  assert.strictEqual(downloaded.state, 'downloaded');
+  assert.strictEqual(downloaded.code, 'AB12CD');
+  // Lowercase "downloaded - ..." is NOT the exact system-written form,
+  // so (consistently with codes being exact-matched) it reads as a
+  // plain code string instead - never silently reinterpreted.
+  assert.strictEqual(T.parseCertCellState_('downloaded - ab12cd').state, 'sent');
+  assert.strictEqual(T.certCellForDownloaded_('AB12CD'), 'Downloaded - AB12CD');
+
   console.log('  cert-types.test.js: ok');
 };

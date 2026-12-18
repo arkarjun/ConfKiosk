@@ -70,14 +70,88 @@ kernel.
   how a removed certificate type's old id is restored, since that path
   never reaches the collision check.
 
+## Certify recipient redesign: a chosen sheet per certificate type (2026-12-18)
+
+Before this, every certificate type read the one fixed `Participants`
+tab, with a shared `Code` column covering every type a person was due.
+Arjun asked for the recipient data to live wherever it already is -
+Tickets' `Registrations`, a one-off pasted sheet, whatever - instead of
+always being re-entered into `Participants`, and designed the new flow
+across several rounds of discussion before it was built. The agreed
+design, now implemented:
+
+- **New flow when adding a certificate type**: Add certificate type ->
+  choose the input sheet (any tab in the Spreadsheet, with a prompt to
+  paste fresh data into `Participants` or a new tab first if needed) ->
+  map which column is Name and which is Email (`Code` is never expected
+  to pre-exist - Certify always generates it) -> set the design -> save
+  -> email settings -> recipients. See `src/certify/ui/AdminPanel.html`'s
+  "Add certificate type" wizard.
+- **The sheet and column mapping are frozen at creation**, never
+  editable afterwards (`CertTypes.gs`'s `certSourceToRaw_`, only ever
+  called from `CertConfig.gs`'s `addCert_`). To point a certificate
+  type at a different sheet, make a new certificate type - this is the
+  deliberate fix for the orphaned-column risk of a sheet changing under
+  an already-issued type.
+- **Certify writes and exclusively owns a `crtfy_<id>` column** on
+  whichever sheet was chosen, found by header text only, never by
+  position, even when that sheet belongs to another module (e.g.
+  Tickets' `Registrations`). No other module's code reads or writes
+  this column - see `src/certify/CertifyRecipients.gs`.
+- **The cell carries its whole lifecycle as plain text**, never a real
+  Sheets checkbox control: `False` (don't send) -> `True` (send,
+  pending) -> a generated code (sent) -> `Downloaded - <code>`
+  (downloaded). `True`/`False` are matched case-insensitively and
+  whitespace-trimmed (`TRUE`, `True`, `true` are all equivalent); the
+  code and `Downloaded - <code>` states are matched exactly, since both
+  are always written by Certify itself, never hand-typed. See
+  `CertTypes.gs`'s `parseCertCellState_`.
+- **A code is generated only once a certificate is actually sent** -
+  there is no separate "Generate codes" step for a new-style type the
+  way there still is for an old-style one, since a code only ever needs
+  to exist once something has actually been sent. If sending a
+  particular row fails, its cell is left at `True`, so the row is safe
+  to retry on the next run, exactly like the old-style send path.
+- **Manually overwriting the cell is a documented, accepted
+  limitation**, not guarded against - the same trust model this
+  project already applies to `Status`, `CheckedIn` and check-in PINs.
+- **Send and download events are logged through the kernel's shared
+  `log_()`** instead of a dedicated bookkeeping tab - the new-style
+  replacement for the old-style `Certify_Issued` tab's audit trail.
+- **Tickets' old `"Certificate: <id>"` flag-column feature is retired
+  entirely**, not just left unused - see `../../docs/tickets.md`'s own
+  note on this. Tickets' QuestionId reserved-header guard now rejects
+  the `crtfy_` prefix in its place.
+- **Every certificate type made before 2026-12-18 keeps working
+  exactly as before, unchanged** - the original fixed-`Participants`-
+  tab model (`isNewStyleCert_` returns `false` whenever no source sheet
+  was ever frozen in). This is additive, not a forced migration: the
+  real certificates issued for State of the Map Kerala 2026 (see "Used
+  in production" below) were made under the old model and are
+  untouched by this redesign. The two models can coexist on the exact
+  same Spreadsheet, even the same sheet, without colliding - the
+  `certify.<id>` and `crtfy_<id>` naming schemes are deliberately
+  different so they never clash.
+- **One known UX difference worth naming**: a new-style type's code is
+  scoped to that one (person, certificate type) pair, not shared across
+  every type the way the old `Participants` Code column was. A
+  participant almost always reaches their certificate through the
+  direct link Certify emails them, which already names the certificate
+  id (`buildPortalLink_`), so this is invisible in the normal case.
+  Manually entering just an email and a code on the bare portal still
+  works and now checks every new-style type's own sheet too, not only
+  the shared old-style one (`listCertsForPerson_`).
+- **Not yet confirmed on real Apps Script** - this entire redesign was
+  built and verified the same way as every other GS/HTML change in this
+  project (Node unit tests for the pure logic in `CertTypes.gs`/
+  `Fields.gs`, a syntax check and an em-dash/curly-quote sweep for the
+  rest, modular re-derivation), but, like any UI change, has not yet
+  had a live test on a real deployment.
+
 ## Not ported (deliberately out of scope for this pass)
 
 - `src/bound/`, `src/standalone/` shells and their own SETUP_BOUND.md /
   SETUP_STANDALONE.md guides - retired, per the repo root's `docs/OVERVIEW.md`.
-- The planned "each certificate type picks its own recipient source"
-  feature (reading Tickets' Registrations or a Talks speaker list) -
-  Arjun asked to reverify this decision before it's built; Certify
-  still reads only its own `Participants` tab.
 
 ## Used in production: State of the Map Kerala 2026 (2026-12-17)
 

@@ -101,8 +101,8 @@ function ticketsValidateQuestionId_(qid) {
   if (RESERVED_HEADERS_.indexOf(qid) !== -1) {
     return 'QuestionId "' + qid + '" is one of Registrations\' own reserved column names (' + RESERVED_HEADERS_.join(', ') + ').';
   }
-  if (qid.indexOf('Certificate: ') === 0) {
-    return 'QuestionId "' + qid + '" collides with the "Certificate: ..." pattern used for certificate-flag columns.';
+  if (qid.indexOf('crtfy_') === 0) {
+    return 'QuestionId "' + qid + '" collides with the "crtfy_..." pattern Certify uses for its own certificate flag columns.';
   }
   if (qid.indexOf('CheckedIn: ') === 0 || qid.indexOf('CheckedInAt: ') === 0) {
     return 'QuestionId "' + qid + '" collides with the "CheckedIn: ..."/"CheckedInAt: ..." pattern used for the per-day check-in columns.';

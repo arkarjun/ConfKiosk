@@ -10,8 +10,21 @@
  *   - Config keys:  certify.<id>.Label, .TemplateFileId, .ImageWidth,
  *                   .ImageHeight, .FieldPositions, .SelectedFields,
  *                   .EmailSubject, .EmailBody
- *   - a Participants column headed  certify.<id>  holding TRUE to issue
- *     that certificate to that person (FALSE or empty means do not issue)
+ *   - EITHER an old-style type, with a Participants column headed
+ *     certify.<id>  holding TRUE to issue that certificate to that
+ *     person (FALSE or empty means do not issue) -
+ *   - OR a new-style type (2026-12-18, see docs/certify.md "Certify
+ *     recipient redesign"), with three more Config keys chosen once at
+ *     creation and never changed afterwards - .SourceSheet, .NameColumn,
+ *     .EmailColumn - naming whichever sheet and Name/Email columns an
+ *     admin picked for that type. A new-style type owns its own
+ *     "crtfy_<id>" column on that sheet (see CertifyRecipients.gs),
+ *     whose single cell carries its whole lifecycle as plain text:
+ *     False (don't send) -> True (send, pending) -> a generated code
+ *     (sent) -> "Downloaded - <code>" (downloaded). isNewStyleCert_
+ *     below tells the two apart; every existing certificate type made
+ *     before this redesign has no SourceSheet, so stays old-style,
+ *     unchanged, forever.
  * The list of types is the Config key  certify.certs  (comma separated).
  * Event-wide settings: eventName, emailFromName and replyToEmail are
  * the kernel's own shared, unprefixed EventName/OrganiserName/
@@ -45,6 +58,20 @@ var CERT_PATCH_KEYS_ = {
   emailSubject: 'EmailSubject',
   emailBody: 'EmailBody'
 };
+
+// The three source-mapping keys a new-style type is frozen with at
+// creation. Deliberately NOT part of CERT_PATCH_KEYS_: saveCert_ must
+// never be able to change these after the fact (see addCert_ in
+// CertConfig.gs, the only place that writes them).
+var CERT_SOURCE_KEYS_ = {
+  sourceSheet: 'SourceSheet',
+  nameColumn: 'NameColumn',
+  emailColumn: 'EmailColumn'
+};
+
+// The text a new-style certificate cell carries once downloaded, with
+// the generated code appended - see parseCertCellState_ below.
+var CERTIFY_DOWNLOADED_PREFIX_ = 'Downloaded - ';
 
 // eventName/emailFromName/replyToEmail map to the kernel's own
 // unprefixed Config rows (no certify. prefix); portalUrl has no
@@ -85,6 +112,11 @@ function uniqueCertId_(label, existingIds) {
 
 function certKey_(id, name) { return CERT_PREFIX_ + id + '.' + name; }
 function certColumn_(id) { return CERT_PREFIX_ + id; }
+
+/** A new-style type's own flag column header, on whichever sheet it
+ *  was pointed at - never "certify.<id>" (that naming stays old-style
+ *  only), so the two schemes can never collide even on the same sheet. */
+function newStyleFlagColumn_(id) { return 'crtfy_' + id; }
 
 /**
  * The one function another module may call directly, not through a
@@ -151,6 +183,7 @@ function readSettings_(raw) {
 /** One certificate type's settings from the raw Config map, with defaults. */
 function readCertConfig_(raw, id) {
   function g(name) { return rawText_(raw, certKey_(id, name)); }
+  var sourceSheet = g('SourceSheet');
   return {
     id: id,
     label: g('Label') || id,
@@ -162,8 +195,41 @@ function readCertConfig_(raw, id) {
     // fields that already have positions, or every non-system column.
     selectedFields: parseJsonArray_(g('SelectedFields')),
     emailSubject: g('EmailSubject') || DEFAULT_EMAIL_SUBJECT_,
-    emailBody: g('EmailBody') || DEFAULT_EMAIL_BODY_
+    emailBody: g('EmailBody') || DEFAULT_EMAIL_BODY_,
+    // Frozen at creation, never patched - see CERT_SOURCE_KEYS_ above.
+    // sourceSheet is '' for every old-style type (the Participants tab,
+    // via the original fixed-column model, is implied instead).
+    sourceSheet: sourceSheet,
+    nameColumn: g('NameColumn'),
+    emailColumn: g('EmailColumn'),
+    isNewStyle: !!sourceSheet
   };
+}
+
+/** True if this certificate type uses the new per-type source-sheet
+ *  model (its own chosen sheet, Name/Email columns and "crtfy_<id>"
+ *  flag column) rather than the original fixed Participants tab. */
+function isNewStyleCert_(cert) {
+  return !!(cert && cert.isNewStyle);
+}
+
+/** Config rows for freezing a new-style type's source at creation -
+ *  {} (old-style, nothing written) unless sourceSheet, nameColumn and
+ *  emailColumn are all given and non-blank. Never used after creation:
+ *  there is deliberately no way to repoint an existing type's source -
+ *  see docs/certify.md "Certify recipient redesign" for why (it is the
+ *  agreed fix for the orphaned-column risk of a sheet changing under
+ *  an already-issued certificate type). */
+function certSourceToRaw_(id, source) {
+  var sheet = ((source && source.sourceSheet) || '').toString().trim();
+  var nameCol = ((source && source.nameColumn) || '').toString().trim();
+  var emailCol = ((source && source.emailColumn) || '').toString().trim();
+  if (!sheet || !nameCol || !emailCol) return {};
+  var out = {};
+  out[certKey_(id, CERT_SOURCE_KEYS_.sourceSheet)] = sheet;
+  out[certKey_(id, CERT_SOURCE_KEYS_.nameColumn)] = nameCol;
+  out[certKey_(id, CERT_SOURCE_KEYS_.emailColumn)] = emailCol;
+  return out;
 }
 
 /** Turn an admin's changes to one certificate type into Config rows
@@ -215,6 +281,35 @@ function findCol_(headerMap, name) {
   return undefined;
 }
 
+/**
+ * Reads a new-style "crtfy_<id>" cell's whole lifecycle from its one
+ * plain-text value: { state: 'false' | 'true' | 'sent' | 'downloaded',
+ * code: null or the generated code }. False/True are matched
+ * case-insensitively and whitespace-trimmed (an admin typing "true" or
+ * " TRUE " both work), since those two are the only states a person
+ * ever hand-types; blank is treated the same as False. "Downloaded -
+ * <code>" and a bare code are matched exactly, since both are always
+ * written by Certify itself, never hand-typed. Anything that is not
+ * blank, not a True/False spelling and does not start with the
+ * "Downloaded - " prefix is read as a bare generated code (state
+ * "sent") - this is deliberate: it is what every code value looks
+ * like once isTruthyFlag_'s pending "True" has been replaced by
+ * certifySendCertificateEmails_.
+ */
+function parseCertCellState_(raw) {
+  var trimmed = (raw === undefined || raw === null ? '' : raw.toString()).trim();
+  var lower = trimmed.toLowerCase();
+  if (trimmed === '' || lower === 'false') return { state: 'false', code: null };
+  if (lower === 'true') return { state: 'true', code: null };
+  if (trimmed.indexOf(CERTIFY_DOWNLOADED_PREFIX_) === 0) {
+    return { state: 'downloaded', code: trimmed.slice(CERTIFY_DOWNLOADED_PREFIX_.length).trim() };
+  }
+  return { state: 'sent', code: trimmed };
+}
+
+/** The text a "crtfy_<id>" cell is rewritten to on first download. */
+function certCellForDownloaded_(code) { return CERTIFY_DOWNLOADED_PREFIX_ + code; }
+
 /** Which of `certIds` this participant row is due, by their flag columns. */
 function dueCertIds_(rowArray, headerMap, certIds) {
   return certIds.filter(function (id) {
@@ -238,19 +333,25 @@ if (typeof module !== 'undefined') {
     CERT_PREFIX_: CERT_PREFIX_,
     DEFAULT_EMAIL_SUBJECT_: DEFAULT_EMAIL_SUBJECT_,
     DEFAULT_EMAIL_BODY_: DEFAULT_EMAIL_BODY_,
+    CERTIFY_DOWNLOADED_PREFIX_: CERTIFY_DOWNLOADED_PREFIX_,
     isValidCertId_: isValidCertId_,
     slugifyCertId_: slugifyCertId_,
     uniqueCertId_: uniqueCertId_,
     certKey_: certKey_,
     certColumn_: certColumn_,
+    newStyleFlagColumn_: newStyleFlagColumn_,
     parseCertIds_: parseCertIds_,
     readSettings_: readSettings_,
     readCertConfig_: readCertConfig_,
     certPatchToRaw_: certPatchToRaw_,
+    certSourceToRaw_: certSourceToRaw_,
+    isNewStyleCert_: isNewStyleCert_,
     settingsPatchToRaw_: settingsPatchToRaw_,
     isTruthyFlag_: isTruthyFlag_,
     findCol_: findCol_,
     dueCertIds_: dueCertIds_,
+    parseCertCellState_: parseCertCellState_,
+    certCellForDownloaded_: certCellForDownloaded_,
     buildPortalLink_: buildPortalLink_
   };
 }

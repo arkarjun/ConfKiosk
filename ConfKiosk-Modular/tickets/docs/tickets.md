@@ -379,6 +379,26 @@ in detail or built:
 Not scoped or estimated beyond this list - a placeholder for the next
 build pass, not a spec.
 
+## Certify's own flag column retired (2026-12-18)
+
+Tickets used to grow one `"Certificate: <id>"` TRUE/FALSE column on
+`Registrations` per live Certify certificate type (via
+`certifyGetCertTypesForIntegration_`), purely so an admin could flag a
+registrant for a certificate by hand. This is now retired entirely,
+not just left unused: `ticketsSetup_` no longer builds those columns,
+`ticketsAdminListRegistrations` no longer returns a `certificates` map,
+and the admin page's "All registrations" table no longer shows them.
+
+The reason is Certify's own recipient redesign (see
+`../../docs/certify.md` "Certify recipient redesign"): a certificate
+type can now be pointed at `Registrations` directly and write its own
+`crtfy_<id>` column there itself, owned and found by Certify alone -
+making Tickets' own flag column pure duplication of the same idea, one
+step removed. Tickets' QuestionId reserved-header guard (`Setup.gs`,
+`QuestionBank.gs`) now rejects the `crtfy_` prefix in the old
+`"Certificate: "` guard's place, so a question can never collide with
+whichever certificate flag column Certify adds.
+
 ## Not ported (deliberately out of scope for this pass)
 
 - Razorpay payment-link creation - this was already unwired in the

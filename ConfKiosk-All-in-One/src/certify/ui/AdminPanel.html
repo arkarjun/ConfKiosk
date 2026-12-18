@@ -141,6 +141,38 @@
       <input type="text" id="newTypeName" placeholder="New certificate type, e.g. Volunteer" maxlength="60">
       <button id="addTypeBtn" class="secondary">Add certificate type</button>
     </div>
+    <div id="addTypeWizard" class="placeholder-box" style="display:none; margin-top:10px;">
+      <h3 style="margin-top:0;">Where should "<span id="addTypeLabel"></span>" get its recipients from?</h3>
+      <div class="field">
+        <label><input type="radio" name="addTypeSource" id="addTypeSourceClassic" checked> The classic Participants tab (one shared list for every certificate type, same as before)</label>
+      </div>
+      <div class="field">
+        <label><input type="radio" name="addTypeSource" id="addTypeSourceOther"> A different sheet</label>
+      </div>
+      <div id="addTypeSheetFields" style="display:none; margin-left:22px;">
+        <div class="hint" style="margin-top:0;">
+          If this needs fresh data, paste it into the Participants tab or a new sheet tab before continuing, then press "Refresh sheet list".
+          This choice is frozen once the type is created - to point it at a different sheet later, add a new certificate type instead.
+        </div>
+        <div class="field">
+          <label>Input sheet</label>
+          <select id="addTypeSheet"></select>
+          <button type="button" id="addTypeRefreshSheetsBtn" class="secondary" style="margin-top:6px;">Refresh sheet list</button>
+        </div>
+        <div class="field">
+          <label>Which column is the Name?</label>
+          <select id="addTypeNameCol"></select>
+        </div>
+        <div class="field">
+          <label>Which column is the Email?</label>
+          <select id="addTypeEmailCol"></select>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button id="addTypeConfirmBtn">Create certificate type</button>
+        <button id="addTypeCancelBtn" class="secondary">Cancel</button>
+      </div>
+    </div>
     <div class="status-msg" id="typeStatus"></div>
   </div>
 
@@ -158,7 +190,7 @@
     <div class="card">
       <h2>1. Choose the fields for this certificate</h2>
       <div class="hint" style="margin-top:0;">
-        These are the column headers in your <b>Participants</b> tab. Tick the ones that should be printed on the certificate.
+        These are the column headers in your <b id="fieldsSheetName">Participants</b> tab. Tick the ones that should be printed on the certificate.
         Greyed-out columns are reserved for the tool's own bookkeeping. Added a column to the sheet? Press <b>Reload headers</b>.
       </div>
       <div id="chips" class="chips"></div>
@@ -261,7 +293,7 @@
       <h2>4. Recipients</h2>
       <div class="hint" style="margin-top:0; margin-bottom:12px;">
         A tick means this person is issued <b>this</b> certificate. It is saved in the
-        <code id="flagColumnName"></code> column of the Participants tab, so you can also tick cells there directly.
+        <code id="flagColumnName"></code> column of the <b id="recipientsSheetName">Participants</b> tab, so you can also tick cells there directly.
         Ticked people can download it from the portal and are emailed it when you press Send.
       </div>
       <div class="toolbar">
@@ -273,6 +305,9 @@
         <button id="refreshBtn" class="secondary">Refresh from Sheet</button>
         <button id="generateCodesBtn">Generate codes for all</button>
         <button id="sendEmailsBtn">Send emails (ticked people)</button>
+      </div>
+      <div class="hint" id="newStyleCodeHint" style="display:none; margin-top:0;">
+        This certificate type generates each person's code itself, the moment their email is sent - there is no separate "Generate codes" step.
       </div>
       <div class="status-msg" id="participantsStatus"></div>
       <div class="tablewrap">
@@ -394,6 +429,12 @@
       document.getElementById('addTypeBtn').addEventListener('click', addType);
       document.getElementById('newTypeName').addEventListener('keydown', function (e) { if (e.key === 'Enter') addType(); });
       document.getElementById('removeTypeBtn').addEventListener('click', removeType);
+      document.getElementById('addTypeSourceClassic').addEventListener('change', updateAddTypeSheetFieldsVisibility);
+      document.getElementById('addTypeSourceOther').addEventListener('change', updateAddTypeSheetFieldsVisibility);
+      document.getElementById('addTypeSheet').addEventListener('change', loadColumnsForWizard);
+      document.getElementById('addTypeRefreshSheetsBtn').addEventListener('click', loadSheetListForWizard);
+      document.getElementById('addTypeConfirmBtn').addEventListener('click', confirmAddType);
+      document.getElementById('addTypeCancelBtn').addEventListener('click', cancelAddType);
 
       document.getElementById('templateFile').addEventListener('change', onTemplateFileChosen);
       document.getElementById('savePositionsBtn').addEventListener('click', savePositions);
@@ -437,7 +478,7 @@
           var ids = state.certs.map(function (c) { return c.id; });
           state.currentId = ids.indexOf(keepId) !== -1 ? keepId : (ids[0] || null);
           renderTabs();
-          renderCurrent();
+          loadHeadersThenRenderCurrent();
         })
         .withFailureHandler(function (err) { setStatus('loadStatus', err.message, true); })
         .certifyAdminGetState();
@@ -445,6 +486,34 @@
 
     function usableHeaders() {
       return state.headers.filter(function (h) { return !h.system; }).map(function (h) { return h.name; });
+    }
+
+    /**
+     * Headers are per certificate type since the 2026-12-18 recipient
+     * redesign (an old-style type's shared Participants tab, or a
+     * new-style type's own chosen sheet - see certifyAdminGetSheetHeaders,
+     * Web.gs), so state.headers now means "the current type's own field
+     * list", refetched on every type switch rather than loaded once
+     * globally. Silent (no status message) - contrast the explicit
+     * "Reload headers" button's reloadHeaders() below, which refreshes
+     * the same thing on demand with a confirmation message.
+     */
+    function loadHeadersThenRenderCurrent() {
+      var w = W();
+      var id = state.currentId;
+      if (!w) { renderCurrent(); return; }
+      google.script.run
+        .withSuccessHandler(function (headers) {
+          if (state.currentId !== id) return; // the admin already moved on
+          state.headers = headers || [];
+          var usable = usableHeaders();
+          w.selectedFields = w.selectedFields.filter(function (f) { return usable.indexOf(f) !== -1; });
+          renderCurrent();
+        })
+        .withFailureHandler(function (err) {
+          if (state.currentId === id) { setStatus('fieldsStatus', err.message, true); renderCurrent(); }
+        })
+        .certifyAdminGetSheetHeaders(id);
     }
 
     // ---------- event settings ----------
@@ -479,33 +548,122 @@
       if (id === state.currentId) return;
       state.currentId = id;
       renderTabs();
-      renderCurrent();
+      loadHeadersThenRenderCurrent();
     }
+
+    /**
+     * "Add certificate type" no longer creates the type immediately -
+     * it opens the small wizard below first, so the admin chooses
+     * where its recipients will come from (the classic shared
+     * Participants tab, or a different sheet with its own Name/Email
+     * column mapping) before anything is written. See
+     * confirmAddType, which is the call that actually creates it.
+     */
+    var addTypeState = { label: '' };
 
     function addType() {
       var input = document.getElementById('newTypeName');
       var label = input.value.trim();
       if (!label) { setStatus('typeStatus', 'Type a name first, for example "Volunteer".', true); return; }
+      addTypeState.label = label;
+      document.getElementById('addTypeLabel').textContent = label;
+      document.getElementById('addTypeSourceClassic').checked = true;
+      updateAddTypeSheetFieldsVisibility();
+      document.getElementById('addTypeWizard').style.display = 'block';
+      setStatus('typeStatus', '', false);
+      loadSheetListForWizard();
+    }
+
+    function updateAddTypeSheetFieldsVisibility() {
+      var useOther = document.getElementById('addTypeSourceOther').checked;
+      document.getElementById('addTypeSheetFields').style.display = useOther ? 'block' : 'none';
+    }
+
+    function loadSheetListForWizard() {
+      google.script.run
+        .withSuccessHandler(function (names) {
+          var sel = document.getElementById('addTypeSheet');
+          sel.innerHTML = '';
+          (names || []).forEach(function (name) {
+            var o = document.createElement('option');
+            o.value = name; o.textContent = name;
+            sel.appendChild(o);
+          });
+          if ((names || []).length) loadColumnsForWizard();
+        })
+        .withFailureHandler(function (err) { setStatus('typeStatus', err.message, true); })
+        .certifyAdminListSheets();
+    }
+
+    function loadColumnsForWizard() {
+      var sheetName = document.getElementById('addTypeSheet').value;
+      if (!sheetName) return;
+      google.script.run
+        .withSuccessHandler(function (cols) {
+          ['addTypeNameCol', 'addTypeEmailCol'].forEach(function (id) {
+            var sel = document.getElementById(id);
+            sel.innerHTML = '';
+            (cols || []).forEach(function (name) {
+              var o = document.createElement('option');
+              o.value = name; o.textContent = name;
+              sel.appendChild(o);
+            });
+          });
+          // Best-effort default guesses, the admin can change either.
+          var emailGuess = (cols || []).filter(function (c) { return /email/i.test(c); })[0];
+          var nameGuess = (cols || []).filter(function (c) { return /^name$|full ?name/i.test(c); })[0];
+          if (emailGuess) document.getElementById('addTypeEmailCol').value = emailGuess;
+          if (nameGuess) document.getElementById('addTypeNameCol').value = nameGuess;
+        })
+        .withFailureHandler(function (err) { setStatus('typeStatus', err.message, true); })
+        .certifyAdminGetHeadersForSheet(sheetName);
+    }
+
+    function cancelAddType() {
+      document.getElementById('addTypeWizard').style.display = 'none';
+    }
+
+    function confirmAddType() {
+      var label = addTypeState.label;
+      var useOther = document.getElementById('addTypeSourceOther').checked;
+      var source = null;
+      if (useOther) {
+        var sheetName = document.getElementById('addTypeSheet').value;
+        var nameCol = document.getElementById('addTypeNameCol').value;
+        var emailCol = document.getElementById('addTypeEmailCol').value;
+        if (!sheetName || !nameCol || !emailCol) {
+          setStatus('typeStatus', 'Choose a sheet and both its Name and Email columns first.', true);
+          return;
+        }
+        source = { sourceSheet: sheetName, nameColumn: nameCol, emailColumn: emailCol };
+      }
       setStatus('typeStatus', 'Adding…', false);
       google.script.run
         .withSuccessHandler(function (cfg) {
-          input.value = '';
+          document.getElementById('newTypeName').value = '';
+          document.getElementById('addTypeWizard').style.display = 'none';
           state.certs.push(cfg);
           state.work[cfg.id] = initWork(cfg);
           state.currentId = cfg.id;
-          setStatus('typeStatus', 'Added "' + cfg.label + '". A "certify.' + cfg.id + '" column now exists in your Participants tab.', false);
+          setStatus('typeStatus', 'Added "' + cfg.label + '".' + (source
+            ? ' Its recipients come from the "' + escapeHtml(cfg.sourceSheet) + '" sheet, via its own "crtfy_' + cfg.id + '" column.'
+            : ' A "certify.' + cfg.id + '" column now exists in your Participants tab.'), false);
           renderTabs();
-          renderCurrent();
+          loadHeadersThenRenderCurrent();
         })
         .withFailureHandler(function (err) { setStatus('typeStatus', err.message, true); })
-        .certifyAdminAddCert(label);
+        .certifyAdminAddCert(label, source);
     }
 
     function removeType() {
       var w = W();
       if (!w) return;
       var label = w.cfg.label;
-      if (!confirm('Remove "' + label + '"?\n\nParticipants will no longer be able to download it. Its settings and its column in the Participants tab stay in your Sheet, so adding "' + label + '" again brings it back.')) return;
+      var isNew = !!w.cfg.sourceSheet;
+      var keepsMsg = isNew
+        ? ('Its settings and its "crtfy_' + w.cfg.id + '" column on the "' + w.cfg.sourceSheet + '" sheet stay in your Sheet, so adding "' + label + '" again brings it back.')
+        : ('Its settings and its column in the Participants tab stay in your Sheet, so adding "' + label + '" again brings it back.');
+      if (!confirm('Remove "' + label + '"?\n\nParticipants will no longer be able to download it. ' + keepsMsg)) return;
       var id = state.currentId;
       google.script.run
         .withSuccessHandler(function () {
@@ -514,7 +672,7 @@
           state.currentId = state.certs.length ? state.certs[0].id : null;
           setStatus('typeStatus', 'Removed "' + label + '".', false);
           renderTabs();
-          renderCurrent();
+          loadHeadersThenRenderCurrent();
         })
         .withFailureHandler(function (err) { setStatus('typeStatus', err.message, true); })
         .certifyAdminRemoveCert(id);
@@ -528,7 +686,12 @@
       if (!w) return;
 
       document.getElementById('curLabel').textContent = w.cfg.label;
-      document.getElementById('flagColumnName').textContent = 'certify.' + w.cfg.id;
+      var isNew = !!w.cfg.sourceSheet;
+      document.getElementById('flagColumnName').textContent = isNew ? ('crtfy_' + w.cfg.id) : ('certify.' + w.cfg.id);
+      document.getElementById('recipientsSheetName').textContent = isNew ? w.cfg.sourceSheet : 'Participants';
+      document.getElementById('fieldsSheetName').textContent = isNew ? w.cfg.sourceSheet : 'Participants';
+      document.getElementById('generateCodesBtn').style.display = isNew ? 'none' : '';
+      document.getElementById('newStyleCodeHint').style.display = isNew ? 'block' : 'none';
       ['fieldsStatus', 'designStatus', 'designStatusTop', 'emailStatus', 'participantsStatus'].forEach(function (id) { setStatus(id, '', false); });
       document.getElementById('templateFile').value = '';
 
@@ -558,16 +721,24 @@
     }
 
     // ---------- 1. headers + field selection ----------
+    /**
+     * Refreshes headers for the CURRENT certificate type only - headers
+     * are per type since the 2026-12-18 recipient redesign (see
+     * loadHeadersThenRenderCurrent above), so there is no longer one
+     * global list to refresh for every type at once. Switching to
+     * another type (switchTo) refreshes that type's own headers the
+     * same way, so nothing goes stale.
+     */
     function reloadHeaders() {
+      var w = W();
+      var id = state.currentId;
+      if (!w) return;
       google.script.run
         .withSuccessHandler(function (headers) {
+          if (state.currentId !== id) return;
           state.headers = headers || [];
           var usable = usableHeaders();
-          // Keep each type's selection, dropping anything that no longer exists.
-          Object.keys(state.work).forEach(function (id) {
-            var w = state.work[id];
-            w.selectedFields = w.selectedFields.filter(function (f) { return usable.indexOf(f) !== -1; });
-          });
+          w.selectedFields = w.selectedFields.filter(function (f) { return usable.indexOf(f) !== -1; });
           document.getElementById('noFieldsHint').style.display = usable.length === 0 ? 'block' : 'none';
           renderChips();
           renderPlaceholderHint();
@@ -575,7 +746,7 @@
           setStatus('fieldsStatus', 'Headers reloaded.', false);
         })
         .withFailureHandler(function (err) { setStatus('fieldsStatus', err.message, true); })
-        .certifyAdminGetSheetHeaders();
+        .certifyAdminGetSheetHeaders(id);
     }
 
     function renderChips() {
@@ -954,7 +1125,7 @@
       var cols = [];
       if (state.participants.length > 0) {
         Object.keys(state.participants[0]).forEach(function (k) {
-          if (HIDDEN_COLUMNS[k] || k.charAt(0) === '_' || /^certify\./i.test(k)) return;
+          if (HIDDEN_COLUMNS[k] || k.charAt(0) === '_' || /^certify\./i.test(k) || /^crtfy_/i.test(k)) return;
           cols.push(k);
         });
       }

@@ -103,7 +103,15 @@ fields rather than hand-edited Sheet cells:
   type's id, rather than as a flat list the way the other modules work
   - that type's own admin-page section is the only place these are
   edited. `PortalUrl` is Certify's one setting outside that per-type
-  set.
+  set. Since the 2026-12-18 recipient redesign (see
+  `../docs/certify.md` "Certify recipient redesign"), a certificate
+  type made from then on may also carry `SourceSheet`/`NameColumn`/
+  `EmailColumn` - which sheet and which of its columns that type reads
+  its recipients from, frozen once at creation and never edited
+  afterwards (not exposed through the generic per-type patch mechanism
+  the other settings above use). A type with none of these three keys
+  is old-style, reading the fixed `Participants` tab exactly as every
+  certificate type did before that redesign.
 - **Pulse**: the feedback form's own text (`FormTitle`/`FormIntro`/
   `ThankYouMessage`), when it is open (`FormOpen`/`CloseAt`), where the
   attendee list to email comes from (the local Attendees tab, or

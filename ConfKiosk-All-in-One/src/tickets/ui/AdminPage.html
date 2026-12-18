@@ -742,20 +742,25 @@
     /**
      * The "All registrations" table: fixed columns (date, ticket type,
      * status, etc.) plus one dynamic column per live Tickets_Questions
-     * entry, one dynamic Yes/No column per live Certify certificate
-     * type ([] if Certify is not installed), and one dynamic Yes/No
-     * column per configured event day ([] for a single-day event), so
-     * a question/certificate type/event day an admin adds, renames or
-     * removes shows up here without any code change. allRegCols/
-     * allRegData are module-level so the search box and each column's
-     * own filter box can re-filter without a round trip to the server.
+     * entry, and one dynamic Yes/No column per configured event day
+     * ([] for a single-day event), so a question/event day an admin
+     * adds, renames or removes shows up here without any code change.
+     * allRegCols/allRegData are module-level so the search box and
+     * each column's own filter box can re-filter without a round trip
+     * to the server.
+     *
+     * Certificate status used to get its own dynamic "Certificate:
+     * <id>" column here too; that flag column has been retired (see
+     * Certify's own "crtfy_<Type>" column on whichever sheet an admin
+     * chooses - docs/tickets.md, "Certify recipient redesign"), so it
+     * no longer appears in this table.
      */
     var allRegCols = [];
-    var allRegData = { questions: [], certs: [], checkinDays: [], registrations: [] };
+    var allRegData = { questions: [], checkinDays: [], registrations: [] };
 
     function loadAllRegistrations() {
       google.script.run.withSuccessHandler(function (data) {
-        renderAllRegistrationsTable(data.questions, data.certs || [], data.checkinDays || [], data.registrations);
+        renderAllRegistrationsTable(data.questions, data.checkinDays || [], data.registrations);
       }).withFailureHandler(function (err) {
         alert('Could not load the registrations list: ' + err.message);
       }).ticketsAdminListRegistrations();
@@ -766,9 +771,6 @@
         var v = reg.answers[key.slice(2)];
         return (v === undefined || v === null) ? '' : String(v);
       }
-      if (key.indexOf('cert:') === 0) {
-        return (reg.certificates && reg.certificates[key.slice(5)]) ? 'Yes' : 'No';
-      }
       if (key.indexOf('day:') === 0) {
         return (reg.checkins && reg.checkins[key.slice(4)]) ? 'Yes' : 'No';
       }
@@ -778,8 +780,8 @@
       return (raw === undefined || raw === null) ? '' : String(raw);
     }
 
-    function renderAllRegistrationsTable(questions, certs, checkinDays, registrations) {
-      allRegData = { questions: questions, certs: certs, checkinDays: checkinDays, registrations: registrations };
+    function renderAllRegistrationsTable(questions, checkinDays, registrations) {
+      allRegData = { questions: questions, checkinDays: checkinDays, registrations: registrations };
       allRegCols = [
         { key: 'timestamp', label: 'Date' },
         { key: 'ticketTypeId', label: 'Ticket type' },
@@ -791,7 +793,6 @@
         { key: 'paymentRef', label: 'Payment ref' },
         { key: 'senderId', label: 'Sender id' }
       ].concat(questions.map(function (q) { return { key: 'q:' + q.id, label: q.label }; }))
-       .concat(certs.map(function (c) { return { key: 'cert:' + c.id, label: 'Certificate: ' + c.label }; }))
        .concat(checkinDays.map(function (d) { return { key: 'day:' + d.date, label: d.label }; }));
 
       var headerRow = document.getElementById('allRegHeaderRow');

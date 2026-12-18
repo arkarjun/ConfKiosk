@@ -53,16 +53,22 @@ function ticketsGetAdminSummary() {
  * above), each with its answers already keyed by question id (read
  * straight from that question's own column, not parsed out of a JSON
  * blob), plus the live Tickets_Questions list (id + label, in form
- * order), the live Certify certificate-type list (id + label, []
- * if Certify isn't installed), and the live event-day list (id +
- * label, [] for a single-day event - see TicketsConfig.gs's
+ * order), and the live event-day list (id + label, [] for a
+ * single-day event - see TicketsConfig.gs's
  * ticketsGetEventDateOptions_) so the client can render one column per
- * question, one TRUE/FALSE column per certificate type, and one
- * Yes/No column per event day - including any question, certificate
- * type or event day an admin has since added, edited or removed -
+ * question and one Yes/No column per event day - including any
+ * question or event day an admin has since added, edited or removed -
  * without a code change. Backs the admin page's searchable/filterable
  * "All registrations" table. Read-only: no action here, unlike the
  * two verification queues in ticketsGetAdminSummary.
+ *
+ * Certificate status is no longer part of this list: the old
+ * per-certificate-type "Certificate: <id>" flag column has been
+ * retired in favour of Certify owning its own "crtfy_<Type>" column
+ * on whichever sheet an admin chooses for that certificate type (see
+ * src/certify/CertifyRecipients.gs and docs/tickets.md, "Certify
+ * recipient redesign") - an admin who wants that status looks at the
+ * sheet Certify is reading from, not this table.
  */
 function ticketsAdminListRegistrations() {
   var ss = getKernelSs_();
@@ -70,15 +76,12 @@ function ticketsAdminListRegistrations() {
   var questions = ticketsGetQuestions_(ss).map(function (q) {
     return { id: q.QuestionId, label: q.Label };
   });
-  var certs = (typeof certifyGetCertTypesForIntegration_ === 'function') ? certifyGetCertTypesForIntegration_(ss) : [];
   var checkinDays = ticketsGetEventDateOptions_(ss);
   var sheet = getSheetOrThrow_(ss, SHEET_REGISTRATIONS);
   var registrations = allRowsByHeader_(sheet, 'RegistrationId').map(function (entry) {
     var row = entry.row;
     var answers = {};
     questions.forEach(function (q) { if (row[q.id] !== undefined) answers[q.id] = row[q.id]; });
-    var certificates = {};
-    certs.forEach(function (c) { certificates[c.id] = row['Certificate: ' + c.id] === true || String(row['Certificate: ' + c.id]).toUpperCase() === 'TRUE'; });
     var checkins = {};
     checkinDays.forEach(function (d) {
       var v = row['CheckedIn: ' + d.date];
@@ -92,7 +95,6 @@ function ticketsAdminListRegistrations() {
       price: row.Price,
       status: row.Status,
       answers: answers,
-      certificates: certificates,
       checkedIn: row.CheckedIn === true || String(row.CheckedIn).toUpperCase() === 'TRUE',
       checkins: checkins,
       checkInCode: row.CheckInCode || '',
@@ -100,7 +102,7 @@ function ticketsAdminListRegistrations() {
       senderId: row.SenderId || ''
     };
   });
-  return { questions: questions, certs: certs, checkinDays: checkinDays, registrations: registrations };
+  return { questions: questions, checkinDays: checkinDays, registrations: registrations };
 }
 
 /** Admin action: every Event settings field shown on the admin page, in one read. */
