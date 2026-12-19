@@ -357,8 +357,17 @@ function certCellForDownloaded_(code) { return CERTIFY_DOWNLOADED_PREFIX_ + code
 
 /** The personal link emailed to a participant. */
 function buildPortalLink_(baseUrl, certId, email, code, eventId) {
+  // module=certify is what routes the kernel's own doGet dispatcher
+  // (kernel/Web.gs) to certifyDoGet_ at all - without it the kernel shows
+  // its own landing page instead, and the prefill below never runs. The
+  // admin pastes the bare "Anyone" deployment URL as the Participant
+  // Portal URL (AdminPanel.html's own placeholder says so), so this
+  // function is the only place that can add it (found missing entirely
+  // during real testing, 2026-12-19 - every certificate link ever built
+  // was affected).
   var link = baseUrl + (baseUrl.indexOf('?') === -1 ? '?' : '&') +
-    'cert=' + encodeURIComponent(certId) +
+    'module=certify' +
+    '&cert=' + encodeURIComponent(certId) +
     '&email=' + encodeURIComponent(email) +
     '&code=' + encodeURIComponent(code);
   if (eventId) link += '&event=' + encodeURIComponent(eventId);

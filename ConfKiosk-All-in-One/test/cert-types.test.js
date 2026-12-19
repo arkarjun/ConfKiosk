@@ -159,11 +159,11 @@ module.exports = function run() {
   // ---- the emailed link ----
   assert.strictEqual(
     T.buildPortalLink_('https://x/exec', 'talk', 'a+b@x.org', 'AB12CD', ''),
-    'https://x/exec?cert=talk&email=a%2Bb%40x.org&code=AB12CD'
+    'https://x/exec?module=certify&cert=talk&email=a%2Bb%40x.org&code=AB12CD'
   );
   assert.strictEqual(
     T.buildPortalLink_('https://x/exec?a=1', 'talk', 'a@x.org', 'AB12CD', 'ev 1'),
-    'https://x/exec?a=1&cert=talk&email=a%40x.org&code=AB12CD&event=ev%201'
+    'https://x/exec?a=1&module=certify&cert=talk&email=a%40x.org&code=AB12CD&event=ev%201'
   );
 
   // ---- freezing a source at creation (2026-12-18 retirement: sourceSheet

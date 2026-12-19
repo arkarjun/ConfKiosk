@@ -50,6 +50,8 @@
       width: 26px; height: 26px; line-height: 1; padding: 0; border-radius: 6px; font-size: 15px;
     }
     .fieldentry-remove:hover { background: var(--bg); color: var(--error); border-color: var(--error); }
+    .fieldentry-edit { height: 26px; padding: 0 10px; font-size: 12px; border-radius: 6px; }
+    .fieldentry-edit-input { flex: 1; }
     .addfieldform {
       border: 1px dashed var(--line); border-radius: 8px; padding: 12px; margin: 10px 0;
       background: var(--bg);
@@ -373,6 +375,10 @@
       participants: []        // rows for the current type
     };
 
+    // Which static field's text is mid-edit in the step-1 list, if any -
+    // a plain id, never persisted, cleared on save, cancel or removal.
+    var editingStaticFieldId = null;
+
     // The working copy of the current certificate type.
     function W() { return state.work[state.currentId]; }
 
@@ -445,7 +451,7 @@
       if (f.kind === 'static') {
         var t = (f.text || '').toString();
         if (t.length > 28) t = t.slice(0, 28) + '…';
-        return 'Static: "' + t + '"';
+        return t;
       }
       return f.column;
     }
@@ -782,17 +788,55 @@
       w.fields.forEach(function (f) {
         var row = document.createElement('div');
         row.className = 'fieldentry';
+        if (f.kind === 'static' && editingStaticFieldId === f.id) {
+          row.innerHTML =
+            '<label class="fieldentry-tick"><input type="checkbox"' + (f.used ? ' checked' : '') + ' disabled></label>' +
+            '<input type="text" class="fieldentry-edit-input" maxlength="200" value="' + escapeHtml(f.text || '') + '">' +
+            '<button type="button" class="secondary">Save</button>' +
+            '<button type="button" class="secondary">Cancel</button>';
+          var input = row.querySelector('.fieldentry-edit-input');
+          var editButtons = row.querySelectorAll('button.secondary');
+          editButtons[0].addEventListener('click', function () { saveEditStaticField(f.id, input.value); });
+          editButtons[1].addEventListener('click', function () { editingStaticFieldId = null; renderFieldEntries(); });
+          input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); saveEditStaticField(f.id, input.value); }
+            if (e.key === 'Escape') { e.preventDefault(); editingStaticFieldId = null; renderFieldEntries(); }
+          });
+          wrap.appendChild(row);
+          input.focus();
+          input.select();
+          return;
+        }
         row.innerHTML =
           '<label class="fieldentry-tick"><input type="checkbox"' + (f.used ? ' checked' : '') + '></label>' +
           '<div class="fieldentry-label"><span class="fieldentry-name">' + escapeHtml(fieldLabel(f)) + '</span>' +
           (f.kind === 'static' ? '<span class="tag">static</span>' : '') + '</div>' +
+          (f.kind === 'static' ? '<button type="button" class="secondary fieldentry-edit" title="Edit this field\'s text">Edit</button>' : '') +
           '<button type="button" class="fieldentry-remove" title="Remove this field">&times;</button>';
         row.querySelector('input[type=checkbox]').addEventListener('change', function () { toggleFieldUsed(f.id); });
+        if (f.kind === 'static') {
+          row.querySelector('.fieldentry-edit').addEventListener('click', function () { editingStaticFieldId = f.id; renderFieldEntries(); });
+        }
         row.querySelector('.fieldentry-remove').addEventListener('click', function () { removeFieldEntry(f.id); });
         wrap.appendChild(row);
       });
       document.getElementById('noFieldsHint').style.display = w.fields.length === 0 ? 'block' : 'none';
       updateFieldCount();
+    }
+
+    // Commits an in-place edit of a static field's fixed text. Blank text
+    // is rejected rather than silently kept, the same rule addFieldConfirm
+    // uses when the field is first added.
+    function saveEditStaticField(id, newText) {
+      var text = (newText || '').trim();
+      if (!text) { setStatus('fieldsStatus', 'Type the fixed text first.', true); return; }
+      var f = fieldById(id);
+      if (!f) return;
+      f.text = text;
+      editingStaticFieldId = null;
+      renderFieldEntries();
+      renderDesigner();   // refreshes the design-step list and the on-canvas sample text too
+      setStatus('fieldsStatus', '', false);
     }
 
     function updateFieldCount() {
@@ -826,6 +870,7 @@
       if (!confirm('Remove this field from the list entirely? This cannot be undone.')) return;
       w.fields = w.fields.filter(function (f) { return f.id !== id; });
       if (w.activeFieldId === id) w.activeFieldId = null;
+      if (editingStaticFieldId === id) editingStaticFieldId = null;
       renderFieldEntries();
       renderDesigner();
     }
